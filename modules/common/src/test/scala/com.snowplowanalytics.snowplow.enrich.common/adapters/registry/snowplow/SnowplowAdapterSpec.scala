@@ -99,7 +99,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp1,
               Map("aid" -> "test").toOpt,
@@ -142,7 +142,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map("aid" -> "tp2", "e" -> "se").toOpt,
@@ -171,7 +171,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map("tv" -> "ios-0.1.0", "p" -> "mob", "e" -> "se").toOpt,
@@ -210,7 +210,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.of(
+          List(
             rawEvent(Map("tv" -> "0", "p" -> "1", "e" -> "1", "nuid" -> "123").toOpt),
             rawEvent(Map("tv" -> "0", "p" -> "2", "e" -> "2", "nuid" -> "123").toOpt),
             rawEvent(Map("tv" -> "0", "p" -> "3", "e" -> "3", "nuid" -> "123").toOpt)
@@ -234,7 +234,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map("tv" -> "ios-0.1.0", "p" -> "mob", "e" -> "se").toOpt,
@@ -498,7 +498,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map(
@@ -534,7 +534,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map(
@@ -571,7 +571,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map(
@@ -607,7 +607,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map(
@@ -645,7 +645,7 @@ class SnowplowAdapterSpec extends Specification with DataTables with ValidatedMa
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Snowplow.Tp2,
               Map(

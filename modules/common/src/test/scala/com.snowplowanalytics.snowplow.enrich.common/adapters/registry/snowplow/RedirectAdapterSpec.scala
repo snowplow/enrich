@@ -78,7 +78,7 @@ class RedirectAdapterSpec extends Specification with ValidatedMatchers with Cats
 
   def e1 =
     parametersOf("u" -> Uri, "e" -> "pv", "cx" -> null) must beValid(
-      NonEmptyList.one(
+      List(
         Map(
           "e" -> Some("pv"),
           "cx" -> None,
@@ -91,7 +91,7 @@ class RedirectAdapterSpec extends Specification with ValidatedMatchers with Cats
 
   def e2 =
     parametersOf("u" -> Uri, "e" -> "pv", "co" -> null) must beValid(
-      NonEmptyList.one(
+      List(
         Map(
           "e" -> Some("pv"),
           "co" -> Some(FreshCo),
@@ -103,7 +103,7 @@ class RedirectAdapterSpec extends Specification with ValidatedMatchers with Cats
 
   def e3 =
     parametersOf("u" -> Uri, "e" -> "pv", "cx" -> null, "co" -> null) must beValid(
-      NonEmptyList.one(
+      List(
         Map(
           "e" -> Some("pv"),
           "cx" -> None,
@@ -119,7 +119,7 @@ class RedirectAdapterSpec extends Specification with ValidatedMatchers with Cats
     val mergedCo =
       s"""{"schema":"iglu:com.snowplowanalytics.snowplow/contexts/jsonschema/1-0-0","data":[$UriRedirectContext]}"""
     parametersOf("u" -> Uri, "e" -> "pv", "cx" -> null, "co" -> existingCo) must beValid(
-      NonEmptyList.one(
+      List(
         Map(
           "e" -> Some("pv"),
           "cx" -> None,

@@ -491,7 +491,7 @@ case class GoogleAnalyticsAdapter(schemas: GoogleAnalyticsSchemas) extends Adapt
 
     events match {
       case Some(rawEvents) =>
-        Monad[F].pure(rawEvents.sequence)
+        Monad[F].pure(rawEvents.sequence.map(_.toList))
       case None =>
         val failure =
           FailureDetails.AdapterFailure.InputData("body", None, "empty body")

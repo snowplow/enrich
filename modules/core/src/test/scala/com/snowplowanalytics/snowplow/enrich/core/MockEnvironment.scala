@@ -278,7 +278,7 @@ object MockEnvironment {
     }
 
   val testAdapterRegistry =
-    new AdapterRegistry[IO](SpecHelpers.adaptersSchemas)
+    new AdapterRegistry[IO](SpecHelpers.adaptersSchemas, AtomicFields.from(SpecHelpers.atomicFieldLimitsDefaults))
 
   case class Enriched(
     event: Event,

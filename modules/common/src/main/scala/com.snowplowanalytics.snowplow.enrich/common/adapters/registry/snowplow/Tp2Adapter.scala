@@ -115,7 +115,7 @@ object Tp2Adapter extends Adapter {
 
     validatedParamsNel.map { f =>
       f.map { params =>
-        params.map { p =>
+        params.toList.map { p =>
           RawEvent(payload.api, p, payload.contentType, payload.source, payload.context)
         }
       }

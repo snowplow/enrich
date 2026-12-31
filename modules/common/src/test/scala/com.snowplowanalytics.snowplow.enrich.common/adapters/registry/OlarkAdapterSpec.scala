@@ -133,7 +133,7 @@ class OlarkAdapterSpec extends Specification with DataTables with ValidatedMatch
             |}
           |}
         |}""".stripMargin.replaceAll("[\n\r]", "")
-    val expected = NonEmptyList.one(
+    val expected = List(
       RawEvent(
         Shared.api,
         Map("tv" -> "com.olark-v1", "e" -> "ue", "p" -> "srv", "ue_pr" -> expectedJson).toOpt,
@@ -199,7 +199,7 @@ class OlarkAdapterSpec extends Specification with DataTables with ValidatedMatch
           |}
         |}""".stripMargin.replaceAll("[\n\r]", "")
 
-    val expected = NonEmptyList.one(
+    val expected = List(
       RawEvent(
         Shared.api,
         Map("tv" -> "com.olark-v1", "e" -> "ue", "p" -> "srv", "ue_pr" -> expectedJson).toOpt,

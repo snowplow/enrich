@@ -133,7 +133,9 @@ object Containers extends CatsEffect {
                       "STREAM_ENRICHED" -> enrichedStream,
                       "STREAM_FAILED" -> failedStream,
                       "STREAM_BAD" -> badStream,
-                      "LOCALSTACK_ENDPOINT" -> s"http://${localstack.alias}:${localstack.internalPort}",
+                      "AWS_ENDPOINT_URL_KINESIS" -> s"http://${localstack.alias}:${localstack.internalPort}",
+                      "AWS_ENDPOINT_URL_DYNAMODB" -> s"http://${localstack.alias}:${localstack.internalPort}",
+                      "AWS_ENDPOINT_URL_CLOUDWATCH" -> s"http://${localstack.alias}:${localstack.internalPort}",
                       "STATSD_TAG" -> uuid
                     ),
                     fileSystemBind = Seq(

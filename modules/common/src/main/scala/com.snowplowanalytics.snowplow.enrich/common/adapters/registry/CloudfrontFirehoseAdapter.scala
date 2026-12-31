@@ -116,13 +116,13 @@ case class CloudfrontFirehoseAdapter() extends Adapter {
     logEntries: List[Json],
     payload: CollectorPayload,
     bodyStr: String
-  ): Either[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] = {
+  ): Either[FailureDetails.AdapterFailure, List[RawEvent]] = {
     // `aid` lives on the collector URL (e.g. /com.amazon.aws.cloudfront/firehose?aid=cf-test)
     // and is the same for every record in the batch, so we lift it once.
     // Defaults to "cloudfront" when no `aid` is provided.
     val aid = toMap(payload.querystring).get("aid").flatten.getOrElse("cloudfront")
     logEntries.map(entry => toEvent(entry, payload, aid)) match {
-      case head :: tail => NonEmptyList(head, tail).asRight
+      case events @ _ :: _ => events.asRight
       case Nil =>
         FailureDetails.AdapterFailure
           .InputData("body", bodyStr.some, "no log entries found")

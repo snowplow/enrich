@@ -268,14 +268,14 @@ trait Adapter {
    */
   protected[registry] def rawEventsListProcessor(
     rawEventsList: List[Validated[NonEmptyList[FailureDetails.AdapterFailure], RawEvent]]
-  ): ValidatedNel[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] = {
+  ): ValidatedNel[FailureDetails.AdapterFailure, List[RawEvent]] = {
     val (failures, successes) = rawEventsList.separate match {
       case (nel, list) => (nel.flatMap(_.toList), list)
     }
 
     (successes, failures) match {
       // No Failures collected.
-      case (s :: ss, Nil) => NonEmptyList.of(s, ss: _*).valid
+      case (s @ _ :: _, Nil) => s.valid
       // Some or all are Failures, return these.
       case (_, f :: fs) => NonEmptyList.of(f, fs: _*).invalid
       case (Nil, Nil) =>
@@ -408,7 +408,11 @@ trait Adapter {
 
 object Adapter {
 
-  type Adapted = ValidatedNel[FailureDetails.AdapterFailureOrTrackerProtocolViolation, NonEmptyList[RawEvent]]
+  /**
+   * Result of adapting a collector payload. On success, the list of raw events can be empty,
+   * e.g. when the adapter filtered out all of the events contained in the payload.
+   */
+  type Adapted = ValidatedNel[FailureDetails.AdapterFailureOrTrackerProtocolViolation, List[RawEvent]]
 
   /** The Iglu schema URI for a Snowplow unstructured event */
   val UnstructEvent: SchemaKey = SchemaKey(

@@ -94,16 +94,14 @@ object SpecHelpers extends CatsEffect {
           case Validated.Invalid(e) =>
             result(test = false, "unreachable", s"is Invalid($e), expected Valid($expected)", s)
           case Validated.Valid(actual) =>
-            compareRawEvents(actual, expected) match {
+            compareRawEvents(actual, expected.toList) match {
               case None => result(test = true, s"$actual matches $expected", "unreachable", s)
               case Some(mismatch) => result(test = false, "unreachable", mismatch, s)
             }
         }
     }
 
-  private def compareRawEvents(actual: NonEmptyList[RawEvent], expected: NonEmptyList[RawEvent]): Option[String] = {
-    val a = actual.toList
-    val e = expected.toList
+  private def compareRawEvents(a: List[RawEvent], e: List[RawEvent]): Option[String] =
     if (a.length != e.length)
       Some(s"expected ${e.length} RawEvent(s) but got ${a.length}: actual=$a, expected=$e")
     else
@@ -113,7 +111,6 @@ object SpecHelpers extends CatsEffect {
         case Nil => None
         case mismatches => Some(mismatches.mkString("; "))
       }
-  }
 
   private def compareRawEvent(actual: RawEvent, expected: RawEvent): Option[String] =
     if (actual.copy(parameters = Map.empty) != expected.copy(parameters = Map.empty))
@@ -151,7 +148,7 @@ object SpecHelpers extends CatsEffect {
           "vendorPrefixes": [ "com.snowplowanalytics" ],
           "connection": {
             "http": {
-              "uri": "http://iglucentral.com"
+              "uri": "https://iglucentral.com"
             }
           }
         },

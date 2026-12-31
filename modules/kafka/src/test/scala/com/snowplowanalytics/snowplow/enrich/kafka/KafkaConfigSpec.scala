@@ -85,14 +85,15 @@ object KafkaConfigSpec {
       topicName = "snowplow-collector-payloads",
       bootstrapServers = "localhost:9092",
       debounceCommitOffsets = 10.seconds,
-      commitTimeout = 15.seconds,
+      commitTimeout = 60.seconds,
       consumerConf = Map(
         "group.id" -> "enrich-kafka",
         "allow.auto.create.topics" -> "false",
         "auto.offset.reset" -> "latest",
         "security.protocol" -> "SASL_SSL",
         "sasl.mechanism" -> "OAUTHBEARER",
-        "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+        "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+        "metadata.cluster.check.enable" -> "false"
       )
     ),
     output = Config.Output(
@@ -104,7 +105,9 @@ object KafkaConfigSpec {
             "client.id" -> "enrich-kafka",
             "security.protocol" -> "SASL_SSL",
             "sasl.mechanism" -> "OAUTHBEARER",
-            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+            "metadata.cluster.check.enable" -> "false",
+            "linger.ms" -> "0"
           )
         ),
         maxRecordSize = 1000000,
@@ -120,7 +123,9 @@ object KafkaConfigSpec {
             "client.id" -> "enrich-kafka",
             "security.protocol" -> "SASL_SSL",
             "sasl.mechanism" -> "OAUTHBEARER",
-            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+            "metadata.cluster.check.enable" -> "false",
+            "linger.ms" -> "0"
           )
         ),
         maxRecordSize = 1000000,
@@ -177,7 +182,8 @@ object KafkaConfigSpec {
         "auto.offset.reset" -> "earliest",
         "security.protocol" -> "SASL_SSL",
         "sasl.mechanism" -> "OAUTHBEARER",
-        "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+        "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+        "metadata.cluster.check.enable" -> "false"
       )
     ),
     output = Config.Output(
@@ -189,7 +195,9 @@ object KafkaConfigSpec {
             "client.id" -> "enrich-kafka",
             "security.protocol" -> "SASL_SSL",
             "sasl.mechanism" -> "OAUTHBEARER",
-            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+            "metadata.cluster.check.enable" -> "false",
+            "linger.ms" -> "0"
           )
         ),
         maxRecordSize = 1000000,
@@ -205,7 +213,9 @@ object KafkaConfigSpec {
               "client.id" -> "enrich-kafka",
               "security.protocol" -> "SASL_SSL",
               "sasl.mechanism" -> "OAUTHBEARER",
-              "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+              "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+              "metadata.cluster.check.enable" -> "false",
+              "linger.ms" -> "0"
             )
           ),
           maxRecordSize = 1000000,
@@ -221,7 +231,9 @@ object KafkaConfigSpec {
             "client.id" -> "enrich-kafka",
             "security.protocol" -> "SASL_SSL",
             "sasl.mechanism" -> "OAUTHBEARER",
-            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+            "sasl.jaas.config" -> "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+            "metadata.cluster.check.enable" -> "false",
+            "linger.ms" -> "0"
           )
         ),
         maxRecordSize = 1000000,

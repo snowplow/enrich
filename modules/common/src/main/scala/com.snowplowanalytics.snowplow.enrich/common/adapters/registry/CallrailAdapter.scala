@@ -80,23 +80,21 @@ case class CallrailAdapter(schemas: CallrailSchemas) extends Adapter {
       Monad[F].pure(failure.invalidNel)
     } else
       Monad[F].pure(
-        NonEmptyList
-          .of(
-            RawEvent(
-              api = payload.api,
-              parameters = toUnstructEventParams(
-                TrackerVersion,
-                params,
-                SchemaUris.CallComplete,
-                CallrailFormatter,
-                "srv"
-              ),
-              contentType = payload.contentType,
-              source = payload.source,
-              context = payload.context
-            )
+        List(
+          RawEvent(
+            api = payload.api,
+            parameters = toUnstructEventParams(
+              TrackerVersion,
+              params,
+              SchemaUris.CallComplete,
+              CallrailFormatter,
+              "srv"
+            ),
+            contentType = payload.contentType,
+            source = payload.source,
+            context = payload.context
           )
-          .valid
+        ).valid
       )
   }
 }

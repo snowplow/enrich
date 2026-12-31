@@ -79,7 +79,7 @@ class StatusGatorAdapterSpec extends Specification with DataTables with Validate
           |}
         |}""".stripMargin.replaceAll("[\n\r]", "")
 
-    val expected = NonEmptyList.one(
+    val expected = List(
       RawEvent(
         Shared.api,
         Map("tv" -> "com.statusgator-v1", "e" -> "ue", "p" -> "srv", "ue_pr" -> expectedJson).toOpt,

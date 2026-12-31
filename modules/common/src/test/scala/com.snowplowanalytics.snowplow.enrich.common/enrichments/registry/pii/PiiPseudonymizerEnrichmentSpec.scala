@@ -1000,7 +1000,7 @@ object PiiPseudonymizerEnrichmentSpec {
     val input = collectorPayload.validNel
     EtlPipeline
       .processEvents[IO](
-        new AdapterRegistry[IO](adaptersSchemas),
+        new AdapterRegistry[IO](adaptersSchemas, AtomicFields.from(SpecHelpers.atomicFieldLimitsDefaults)),
         enrichmentReg,
         SpecHelpers.client,
         Processor("spark", "0.0.0"),

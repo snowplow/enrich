@@ -20,7 +20,7 @@ lazy val root = project
   .settings(projectSettings)
   .settings(compilerSettings)
   .settings(resolverSettings)
-  .aggregate(common, core, cloudUtils, awsUtils, azureUtils, gcpUtils, pubsub, kinesis, kafka, nsq, itCore, itKinesis, itKafka, itNsq)
+  .aggregate(common, core, cloudUtils, awsUtils, azureUtils, gcpUtils, pubsub, kinesis, kafka, itCore, itKinesis, itKafka)
 
 lazy val common = project
   .in(file("modules/common"))
@@ -198,33 +198,6 @@ lazy val kafkaDistroless = project
   .dependsOn(awsUtils)
   .dependsOn(gcpUtils)
 
-lazy val nsq = project
-  .in(file("modules/nsq"))
-  .enablePlugins(BuildInfoPlugin, JavaAppPackaging, SnowplowDockerPlugin)
-  .settings(nsqBuildSettings)
-  .settings(libraryDependencies ++= nsqDependencies)
-  .settings(excludeDependencies ++= exclusions)
-  .settings(addCompilerPlugin(betterMonadicFor))
-  .dependsOn(common % "compile->compile;test->test")
-  .dependsOn(core)
-  .dependsOn(azureUtils)
-  .dependsOn(awsUtils)
-  .dependsOn(gcpUtils)
-
-lazy val nsqDistroless = project
-  .in(file("modules/distroless/nsq"))
-  .enablePlugins(BuildInfoPlugin, JavaAppPackaging, SnowplowDistrolessDockerPlugin)
-  .settings(sourceDirectory := (nsq / sourceDirectory).value)
-  .settings(nsqDistrolessBuildSettings)
-  .settings(libraryDependencies ++= nsqDependencies)
-  .settings(excludeDependencies ++= exclusions)
-  .settings(addCompilerPlugin(betterMonadicFor))
-  .dependsOn(common % "compile->compile;test->test")
-  .dependsOn(core)
-  .dependsOn(azureUtils)
-  .dependsOn(awsUtils)
-  .dependsOn(gcpUtils)
-
 lazy val itCore = project
   .in(file("modules/it/core"))
   .settings(projectSettings)
@@ -240,6 +213,7 @@ lazy val itKinesis = project
   .settings(addCompilerPlugin(betterMonadicFor))
   .dependsOn(kinesis)
   .dependsOn(itCore % "test->test")
+  .settings(noParallelTestExecution)
   .settings((Test / test) := (Test / test).dependsOn(kinesisDistroless / Docker / publishLocal).value)
   .settings((Test / testOnly) := (Test / testOnly).dependsOn(kinesisDistroless / Docker / publishLocal).evaluated)
 
@@ -252,13 +226,3 @@ lazy val itKafka = project
   .dependsOn(itCore % "test->test")
   .settings((Test / test) := (Test / test).dependsOn(kafkaDistroless / Docker / publishLocal).value)
   .settings((Test / testOnly) := (Test / testOnly).dependsOn(kafkaDistroless / Docker / publishLocal).evaluated)
-
-lazy val itNsq = project
-  .in(file("modules/it/nsq"))
-  .settings(projectSettings)
-  .settings(itSettings)
-  .settings(addCompilerPlugin(betterMonadicFor))
-  .dependsOn(nsq)
-  .dependsOn(itCore % "test->test")
-  .settings((Test / test) := (Test / test).dependsOn(nsqDistroless / Docker / publishLocal).value)
-  .settings((Test / testOnly) := (Test / testOnly).dependsOn(nsqDistroless / Docker / publishLocal).evaluated)

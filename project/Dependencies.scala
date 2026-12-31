@@ -31,7 +31,7 @@ object Dependencies {
     val iabClient = "0.3.1"
     val badRows = "2.3.0"
     val igluClient = "4.3.1"
-    val streams = "0.29.0"
+    val streams = "0.30.0"
 
     // Scala and FP core
     val catsEffect = "3.7.0"
@@ -59,8 +59,8 @@ object Dependencies {
     val httpclient = "4.5.13"
 
     // SQL enrichment
-    val postgresDriver = "42.7.14"
-    val mysqlClient = "3.4.4"
+    val postgresDriver = "42.7.15"
+    val mysqlClient = "3.4.5"
     val hikariCP = "5.0.1"
 
     // Collector payloads
@@ -68,9 +68,9 @@ object Dependencies {
     val javaxAnnotation = "1.3.2"
 
     // Cloud SDKs
-    val gcpSdk = "2.69.0"
+    val gcpSdk = "2.79.0"
     val awsSdk = "2.33.1"
-    val azureIdentity = "1.18.7"
+    val azureIdentity = "1.19.0"
     val azureStorageBlob = "12.33.0"
 
     // Compression
@@ -83,8 +83,8 @@ object Dependencies {
 
     // Versions held above what something upstream asks for, to keep a vulnerable copy out of the
     // images. See the *SecurityOverrides Seqs below for where each one applies.
-    val netty = "4.2.17.Final"
-    val kafka = "4.3.2"
+    val netty = "4.2.19.Final"
+    val snappy = "1.1.10.11"
 
     // Test only
     val specs2 = "4.20.3"
@@ -112,7 +112,6 @@ object Dependencies {
     val pubsubSnowplow = "com.snowplowanalytics"   %% "pubsub"                        % V.streams
     val kafkaSnowplow = ("com.snowplowanalytics"   %% "kafka"                         % V.streams)
       .exclude("org.lz4", "lz4-java") // abandoned in favour of the at.yawk.lz4 fork
-    val nsqSnowplow = "com.snowplowanalytics" %% "nsq"            % V.streams
     val runtime = "com.snowplowanalytics"     %% "runtime-common" % V.streams
 
     // Scala and FP core
@@ -182,8 +181,7 @@ object Dependencies {
 
     // Artifacts named only to force a version up; grouped into the *SecurityOverrides Seqs below
     val nettyAll = "io.netty"              % "netty-all"     % V.netty
-    val kafkaClients = ("org.apache.kafka" % "kafka-clients" % V.kafka)
-      .exclude("org.lz4", "lz4-java") // abandoned in favour of the at.yawk.lz4 fork
+    val snappy = "org.xerial.snappy"       % "snappy-java"   % V.snappy
 
     // Test only
     val specs2 = "org.specs2"                %% "specs2-core"                % V.specs2         % Test
@@ -206,12 +204,12 @@ object Dependencies {
 
     // Nothing in common uses Netty: netty-all sits here so that every app inherits it. It lifts the
     // Netty modules that arrive on an older line via the AWS SDK's netty-nio-client (kinesis, and
-    // kafka and nsq through aws-utils) and the Azure SDK's reactor-netty (kafka and nsq).
+    // kafka through aws-utils) and the Azure SDK's reactor-netty (kafka).
     val commonSecurityOverrides = Seq(nettyAll)
 
-    // fs2-kafka, via common-streams' kafka module, trails kafka-clients' fixes. Naming kafka-clients
-    // pulls snappy-java up alongside it.
-    val kafkaSecurityOverrides = Seq(kafkaClients)
+    // kafka-clients 4.4.0 is the latest release and still asks for the vulnerable 1.1.10.7. Only
+    // kafka ships snappy, so the override stays out of commonSecurityOverrides.
+    val kafkaSecurityOverrides = Seq(snappy)
 
     val commonDependencies = Seq(
       jodaTime,
@@ -301,10 +299,6 @@ object Dependencies {
     val kafkaDependencies = Seq(
       kafkaSnowplow
     ) ++ kafkaSecurityOverrides
-
-    val nsqDependencies = Seq(
-      nsqSnowplow
-    )
 
     val itDependencies = Seq(
       specs2CE,

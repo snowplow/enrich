@@ -118,7 +118,7 @@ case class MailchimpAdapter(schemas: MailchimpSchemas) extends Adapter {
           source = payload.source,
           context = payload.context
         )
-        Monad[F].pure(rawEvent.map(NonEmptyList.one).toValidatedNel)
+        Monad[F].pure(rawEvent.map(List(_)).toValidatedNel)
     }
 
   /**

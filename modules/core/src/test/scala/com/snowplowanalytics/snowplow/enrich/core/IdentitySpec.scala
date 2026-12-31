@@ -62,6 +62,22 @@ class IdentitySpec extends Specification with CatsEffect {
     report exactly the events whose decision_reasons were dropped $e27
     say how many and which events lost decision_reasons, and mark a cut id list $e28
     omit decision_reasons when the api returns a bare string instead of an array $e29
+    write merged onto the identity entity $e30
+    omit merged from the identity entity when the api omits the key $e31
+    omit merged from the identity entity when the api returns an empty array $e32
+    omit merged from the identity entity when the api returns null $e33
+    omit merged entirely when one identity lacks created_at $e34
+    omit merged when an element is not an object $e35
+    omit merged when the api returns an object instead of an array $e36
+    keep only snowplow_id and created_at on each merged identity $e37
+    write decision_reasons and merged together $e38
+    drop a malformed merged without reporting it, while decision_reasons is kept $e39
+    never send an identity_merge event to the identity api, at any schema version $e40
+    never send an identity_correction event to the identity api, at any schema version $e41
+    not let a filter with Any logic re-admit a pipeline event $e42
+    not let a filter with All logic re-admit a pipeline event $e43
+    send a regular event that carries the merge-emitter app id $e44
+    send an identity_merge event from another vendor $e45
   """
 
   def e1 = {
@@ -1026,25 +1042,222 @@ class IdentitySpec extends Specification with CatsEffect {
     ).reduce(_ and _)
   }
 
+  private val identityA = json"""{"snowplow_id": "sp_AAAAAAAAAAAAAAAAAAAAAAAAAA", "created_at": "2022-02-02T02:02:02.222Z"}"""
+  private val identityB = json"""{"snowplow_id": "sp_BBBBBBBBBBBBBBBBBBBBBBBBBB", "created_at": "2021-01-01T01:01:01.111Z"}"""
+
+  def e30 = emitsMerged(Json.arr(identityA, identityB), Json.arr(identityA, identityB))
+
+  def e31 = emitsNoMerged(None)
+
+  def e32 = emitsNoMerged(Some(json"[]"))
+
+  def e33 = emitsNoMerged(Some(Json.Null))
+
+  // All or nothing, as for decision_reasons: one bad identity drops the whole list
+  def e34 = emitsNoMerged(Some(Json.arr(identityA, json"""{"snowplow_id": "sp_BBBBBBBBBBBBBBBBBBBBBBBBBB"}""")))
+
+  def e35 = emitsNoMerged(Some(json"""["sp_AAAAAAAAAAAAAAAAAAAAAAAAAA"]"""))
+
+  def e36 = emitsNoMerged(Some(identityA))
+
+  // The 2-0-2 schema closes each merged identity to exactly two keys, so a key the api adds later must not reach the entity
+  def e37 =
+    emitsMerged(
+      Json.arr(identityA.deepMerge(json"""{"merged_at": "2023-03-03T03:03:03.333Z"}""")),
+      Json.arr(identityA)
+    )
+
+  def e38 = {
+    val expectedContext = json"""
+    {
+      "snowplow_id": ${testIdPairs(0).snowplowId},
+      "created_at": "2023-03-03T03:03:03.333Z",
+      "decision_reasons": ["merge_limit_exceeded"],
+      "merged": ${Json.arr(identityA)}
+    }
+    """
+
+    enrichOne(Some(json"""["merge_limit_exceeded"]"""), Some(Json.arr(identityA))).map(_.derived_contexts must beLike {
+      case List(SelfDescribingData(key, json)) =>
+        (key must beEqualTo(expectedIdentitySchemaKey)) and
+          (json.noSpaces must beEqualTo(expectedContext.noSpaces))
+    })
+  }
+
+  // A missing merged list is standard behaviour, not a failure mode, so a dropped merged is never reported
+  def e39 = {
+    val event = new EnrichedEvent()
+    event.event_id = testIdPairs(0).eventId
+
+    val identities = List(
+      Identity.Identity(
+        "2023-03-03T03:03:03.333Z",
+        testIdPairs(0).eventId,
+        testIdPairs(0).snowplowId,
+        Some(json"""["merge_limit_exceeded"]"""),
+        Some(json"""[1]""")
+      )
+    )
+
+    val merged = Identity.merge(List(event), identities)
+
+    (merged must beEqualTo(Identity.Merged(attached = 1, dropped = Nil))) and
+      (event.derived_contexts must beLike {
+        case List(SelfDescribingData(_, json)) =>
+          json.asObject.map(_.keys.toList) must beSome(List("snowplow_id", "created_at", "decision_reasons"))
+      })
+  }
+
+  def e40 = excludesPipelineEvents("identity_merge")
+
+  def e41 = excludesPipelineEvents("identity_correction")
+
+  def e42 = {
+    val events = List(pipelineEvent("identity_merge", "1-0-0"), pipelineEvent("identity_correction", "1-0-0"))
+    val filters = Config.Identity.Filtering.Filters(
+      logic = Config.Identity.Filtering.Logic.Any,
+      rules = List(
+        Config.Identity.Filtering.Rule(
+          field = atomicField("app_id"),
+          operator = Config.Identity.Filtering.Operator.In,
+          values = List("snowplow-identities")
+        ),
+        Config.Identity.Filtering.Rule(
+          field = atomicField("event_name"),
+          operator = Config.Identity.Filtering.Operator.In,
+          values = List("identity_merge", "identity_correction")
+        )
+      )
+    )
+
+    resolve(events, Some(filters)).map {
+      case (requests, contexts) =>
+        (requests must beTypedEqualTo(Nil)) and (contexts must beTypedEqualTo(Nil))
+    }
+  }
+
+  def e43 = {
+    val events = List(pipelineEvent("identity_merge", "1-0-0"), pipelineEvent("identity_correction", "1-0-0"))
+    val filters = Config.Identity.Filtering.Filters(
+      logic = Config.Identity.Filtering.Logic.All,
+      rules = List(
+        Config.Identity.Filtering.Rule(
+          field = atomicField("event_vendor"),
+          operator = Config.Identity.Filtering.Operator.In,
+          values = List("com.snowplowanalytics.snowplow")
+        )
+      )
+    )
+
+    resolve(events, Some(filters)).map {
+      case (requests, contexts) =>
+        (requests must beTypedEqualTo(Nil)) and (contexts must beTypedEqualTo(Nil))
+    }
+  }
+
+  def e44 = {
+    val e = new EnrichedEvent()
+    e.event_id = testIdPairs(0).eventId
+    e.app_id = "snowplow-identities"
+    e.event = "page_view"
+    e.event_vendor = "com.snowplowanalytics.snowplow"
+    e.event_name = "page_view"
+    e.user_id = "test-user-0"
+
+    resolve(List(e), None).map {
+      case (requests, contexts) =>
+        (requests.flatMap(sentEventIds) must beEqualTo(List(e.event_id))) and
+          (contexts must beLike { case List(SelfDescribingData(key, _)) => key must beEqualTo(expectedIdentitySchemaKey) })
+    }
+  }
+
+  def e45 = {
+    val e = pipelineEvent("identity_merge", "1-0-0")
+    e.event_id = testIdPairs(0).eventId
+    e.event_vendor = "com.acme"
+
+    resolve(List(e), None).map {
+      case (requests, _) =>
+        requests.flatMap(sentEventIds) must beEqualTo(List(e.event_id))
+    }
+  }
+
+  // Pipeline events alongside a regular event: only the regular event reaches the api and gets an entity
+  private def excludesPipelineEvents(name: String) = {
+    val pipelineEvents = List("1-0-0", "1-0-1", "2-1-0").map(pipelineEvent(name, _))
+
+    val regular = new EnrichedEvent()
+    regular.event_id = testIdPairs(0).eventId
+    regular.user_id = "test-user-0"
+
+    resolve(regular :: pipelineEvents, None).map {
+      case (requests, _) =>
+        (requests.flatMap(sentEventIds) must beEqualTo(List(regular.event_id))) and
+          (pipelineEvents.flatMap(_.derived_contexts) must beTypedEqualTo(Nil)) and
+          (regular.derived_contexts must haveSize(1))
+    }
+  }
+
+  // An event as merge-emitter sends it, with identifiers the configuration would otherwise resolve
+  private def pipelineEvent(name: String, version: String): EnrichedEvent = {
+    val e = new EnrichedEvent()
+    e.event_id = UUID.randomUUID.toString
+    e.app_id = "snowplow-identities"
+    e.event = "unstruct"
+    e.event_vendor = "com.snowplowanalytics.snowplow"
+    e.event_name = name
+    e.event_format = "jsonschema"
+    e.event_version = version
+    e.network_userid = UUID.randomUUID.toString
+    e.useragent = "Go-http-client/1.1"
+    e
+  }
+
+  private val identifiersWithUseragent = defaultIdentifiers :+ Config.Identity.Identifier(
+    name = "useragent",
+    field = atomicField("useragent")
+  )
+
+  // Runs the events through the enrichment and returns the request bodies sent and the entities attached
+  private def resolve(
+    events: List[EnrichedEvent],
+    filters: Option[Config.Identity.Filtering.Filters]
+  ): IO[(List[String], List[SelfDescribingData[Json]])] =
+    for {
+      ref <- Ref[IO].of(List.empty[(Request[IO], String)])
+      api <- Identity.build(testConfig(identifiersWithUseragent, filters), new RecordingHttpClient(ref).mock)
+      _ <- api.addIdentityContexts(events)
+      requests <- ref.get
+    } yield (requests.map(_._2), events.flatMap(_.derived_contexts))
+
+  private def sentEventIds(body: String): List[String] =
+    io.circe.parser
+      .parse(body)
+      .toOption
+      .flatMap(_.asArray)
+      .toList
+      .flatten
+      .flatMap(_.hcursor.get[String]("event_id").toOption)
+
   // One identity in the API response, for testIdPairs(0), with or without a decision_reasons key
-  private def identityResponse(reasons: Option[Json]): Json =
+  private def identityResponse(reasons: Option[Json], merged: Option[Json]): Json =
     Json.arr(
       Json.fromFields(
         List(
           "created_at" -> Json.fromString("2023-03-03T03:03:03.333Z"),
           "event_id" -> Json.fromString(testIdPairs(0).eventId),
           "snowplow_id" -> Json.fromString(testIdPairs(0).snowplowId)
-        ) ++ reasons.map("decision_reasons" -> _)
+        ) ++ reasons.map("decision_reasons" -> _) ++ merged.map("merged" -> _)
       )
     )
 
-  private def enrichOne(reasons: Option[Json]): IO[EnrichedEvent] = {
+  private def enrichOne(reasons: Option[Json], merged: Option[Json] = None): IO[EnrichedEvent] = {
     val e = new EnrichedEvent()
     e.event_id = testIdPairs(0).eventId
     e.user_id = "test-user-0"
 
     for {
-      api <- Identity.build(testConfig(), staticHttpClient(identityResponse(reasons)))
+      api <- Identity.build(testConfig(), staticHttpClient(identityResponse(reasons, merged)))
       _ <- api.addIdentityContexts(List(e))
     } yield e
   }
@@ -1072,6 +1285,28 @@ class IdentitySpec extends Specification with CatsEffect {
   // because a dropped guard writes the key rather than leaving it out.
   private def emitsNoDecisionReasons(reasons: Option[Json]) =
     enrichOne(reasons).map(_.derived_contexts must beLike {
+      case List(SelfDescribingData(key, json)) =>
+        (key must beEqualTo(expectedIdentitySchemaKey)) and hasOnlyBaseFields(json)
+    })
+
+  private def emitsMerged(sent: Json, written: Json) = {
+    val expectedContext = json"""
+    {
+      "snowplow_id": ${testIdPairs(0).snowplowId},
+      "created_at": "2023-03-03T03:03:03.333Z",
+      "merged": $written
+    }
+    """
+
+    enrichOne(None, Some(sent)).map(_.derived_contexts must beLike {
+      case List(SelfDescribingData(key, json)) =>
+        (key must beEqualTo(expectedIdentitySchemaKey)) and
+          (json.noSpaces must beEqualTo(expectedContext.noSpaces))
+    })
+  }
+
+  private def emitsNoMerged(merged: Option[Json]) =
+    enrichOne(None, merged).map(_.derived_contexts must beLike {
       case List(SelfDescribingData(key, json)) =>
         (key must beEqualTo(expectedIdentitySchemaKey)) and hasOnlyBaseFields(json)
     })
@@ -1143,7 +1378,7 @@ object IdentitySpec {
   """
 
   val expectedIdentitySchemaKey: SchemaKey =
-    SchemaKey.fromUri("iglu:com.snowplowanalytics.snowplow/identity/jsonschema/2-0-1").toOption.get
+    SchemaKey.fromUri("iglu:com.snowplowanalytics.snowplow/identity/jsonschema/2-0-2").toOption.get
 
   // A mock Client[F] that answers every request with the given body
   def staticHttpClient(responseBody: Json): Http4sClient[IO] =

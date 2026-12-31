@@ -12,7 +12,7 @@ package com.snowplowanalytics.snowplow.enrich.core
 
 import cats.effect.{Async, Sync}
 import cats.implicits._
-import io.circe.{Decoder, Json}
+import io.circe.{Decoder, Json, JsonObject}
 import io.circe.literal._
 import io.circe.generic.extras.semiauto._
 import io.circe.generic.extras.Configuration
@@ -49,7 +49,8 @@ object Identity {
     createdAt: String,
     eventId: String,
     snowplowId: String,
-    decisionReasons: Option[Json] = None
+    decisionReasons: Option[Json] = None,
+    merged: Option[Json] = None
   )
 
   private implicit def unsafeLogger[F[_]: Sync]: Logger[F] =
@@ -107,8 +108,15 @@ object Identity {
   private def filter(
     events: List[EnrichedEvent],
     maybeFilters: Option[Config.Identity.Filtering.Filters]
-  ): List[EnrichedEvent] =
-    maybeFilters.fold(events)(filters => events.filter(shouldKeepEvent(_, filters)))
+  ): List[EnrichedEvent] = {
+    val resolvable = events.filterNot(isPipelineEvent)
+    maybeFilters.fold(resolvable)(filters => resolvable.filter(shouldKeepEvent(_, filters)))
+  }
+
+  // Pipeline events are sent by Snowplow components about the pipeline itself, not about a user.
+  // They are never resolved, whatever the configured filters say.
+  private def isPipelineEvent(event: EnrichedEvent): Boolean =
+    event.event_vendor === pipelineEventVendor && pipelineEventNames.contains(event.event_name)
 
   private def shouldKeepEvent(
     event: EnrichedEvent,
@@ -183,10 +191,11 @@ object Identity {
           "created_at": ${identity.createdAt}
         }"""
       val reasons = Reasons.of(identity.decisionReasons)
-      val context = reasons match {
+      val withReasons = reasons match {
         case Reasons.Present(json) => base.mapObject(_.add("decision_reasons", json))
         case Reasons.Absent | Reasons.Malformed => base
       }
+      val context = MergedIdentities.of(identity.merged).fold(withReasons)(json => withReasons.mapObject(_.add("merged", json)))
       identity.eventId -> Built(SelfDescribingData(identitySchemaKey, context), reasons)
     }.toMap
 
@@ -231,7 +240,25 @@ object Identity {
       }
   }
 
-  private val identitySchemaKey: SchemaKey = SchemaKey("com.snowplowanalytics.snowplow", "identity", "jsonschema", SchemaVer.Full(2, 0, 1))
+  private object MergedIdentities {
+    def of(raw: Option[Json]): Option[Json] =
+      raw
+        .flatMap(_.as[List[JsonObject]].toOption)
+        .filter(_.nonEmpty)
+        .flatMap(_.traverse(mergedIdentity))
+        .map(Json.fromValues)
+
+    private def mergedIdentity(item: JsonObject): Option[Json] =
+      (item("snowplow_id").flatMap(_.asString), item("created_at").flatMap(_.asString)).mapN { (snowplowId, createdAt) =>
+        Json.obj("snowplow_id" -> Json.fromString(snowplowId), "created_at" -> Json.fromString(createdAt))
+      }
+  }
+
+  private val identitySchemaKey: SchemaKey = SchemaKey("com.snowplowanalytics.snowplow", "identity", "jsonschema", SchemaVer.Full(2, 0, 2))
+
+  private val pipelineEventVendor = "com.snowplowanalytics.snowplow"
+
+  private val pipelineEventNames = Set("identity_merge", "identity_correction")
 
   private val identityMediaType = new MediaType(
     mainType = "application",

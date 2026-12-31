@@ -11,7 +11,6 @@
 package com.snowplowanalytics.snowplow.enrich.common.adapters.registry
 
 import cats.Monad
-import cats.data.NonEmptyList
 import cats.effect.Clock
 import cats.syntax.either._
 import cats.syntax.option._
@@ -112,7 +111,7 @@ case class MailgunAdapter(schemas: MailgunSchemas) extends Adapter {
                     schemaUri <- lookupSchema(eventType.asString, EventSchemaMap)
                     event <- payloadBodyToEvent(bodyJson)
                     mEvent <- mutateMailgunEvent(event)
-                  } yield NonEmptyList.one(
+                  } yield List(
                     RawEvent(
                       api = payload.api,
                       parameters = toUnstructEventParams(

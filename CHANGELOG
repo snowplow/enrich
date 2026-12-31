@@ -1,3 +1,22 @@
+Version 6.15.1 (2026-12-22)
+---------------------------
+Bump google-cloud-storage to 2.79.0
+Override snappy-java to 1.1.10.11 in kafka
+Bump azure-identity to 1.19.0 and Netty to 4.2.19
+Bump mariadb-java-client to 3.4.5
+Add Vercel log drain adapter (#324)
+Split compression tests out of ProcessingSpec (#347)
+Never send identity merge and correction events to the identity API (#345)
+Bump common-streams to 0.30.0 (#343)
+Pin GitHub Actions to commit SHAs (#342)
+Point Kinesis ITs at LocalStack through the AWS SDK's endpoint settings (#341)
+Remove the NSQ build from Enrich (#340)
+Add Snowman test migration: 9 enrichment test cases (#334)
+Use HTTPS for Iglu Central in example and test resolver configs (#337)
+Bump postgresql to 42.7.15 (#335)
+Write merged onto the identity entity under 2-0-2 (#333)
+Publish only after the tests pass (#332)
+
 Version 6.15.0 (2026-11-19)
 ---------------------------
 Move Docker publishing to the shared docker-publish/v1 workflow and gate final releases (#294)

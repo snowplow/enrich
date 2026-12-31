@@ -85,7 +85,7 @@ class HubSpotAdapterSpec extends Specification with DataTables with ValidatedMat
       Shared.cljSource,
       Shared.context
     )
-    val expected = NonEmptyList.one(
+    val expected = List(
       RawEvent(
         Shared.api,
         Map(

@@ -12,7 +12,6 @@ package com.snowplowanalytics.snowplow.enrich.kinesis
 
 import java.io._
 import java.net._
-import java.net.URI
 import java.util.UUID
 
 import scala.concurrent.duration._
@@ -45,13 +44,12 @@ object utils extends CatsEffect {
     nbGoodDrop: Long = 0L,
     nbBadDrop: Long = 0L
   ): IO[Utils.Output] = {
-    val rawSinkConfig = sinkConfig(enrichKinesis.localstack.host, enrichKinesis.localstack.mappedPort, enrichKinesis.rawStream)
-    val enrichedSourceConfig =
-      sourceConfig(enrichKinesis.localstack.host, enrichKinesis.localstack.mappedPort, enrichKinesis.enrichedStream)
-    val failedSourceConfig = sourceConfig(enrichKinesis.localstack.host, enrichKinesis.localstack.mappedPort, enrichKinesis.failedStream)
-    val badSourceConfig = sourceConfig(enrichKinesis.localstack.host, enrichKinesis.localstack.mappedPort, enrichKinesis.badStream)
+    val rawSinkConfig = sinkConfig(enrichKinesis.rawStream)
+    val enrichedSourceConfig = sourceConfig(enrichKinesis.enrichedStream)
+    val failedSourceConfig = sourceConfig(enrichKinesis.failedStream)
+    val badSourceConfig = sourceConfig(enrichKinesis.badStream)
 
-    KinesisFactory.resource[IO].use { factory =>
+    setSdkEndpoints(enrichKinesis.localstack) >> KinesisFactory.resource[IO].use { factory =>
       Utils.runEnrichPipe(
         factory,
         rawSinkConfig,
@@ -66,11 +64,19 @@ object utils extends CatsEffect {
     }
   }
 
-  def sourceConfig(
-    localstackHost: String,
-    localstackPort: Int,
-    streamName: String
-  ) =
+  /**
+   * The SDK reads these JVM-wide properties when a client is built, so specs with different
+   * LocalStack containers must not run at the same time (`Test / parallelExecution := false`
+   * on `itKinesis`).
+   */
+  private def setSdkEndpoints(localstack: Localstack): IO[Unit] =
+    IO {
+      val endpoint = s"http://${localstack.host}:${localstack.mappedPort}"
+      List("aws.endpointUrlKinesis", "aws.endpointUrlDynamoDb", "aws.endpointUrlCloudWatch")
+        .foreach(System.setProperty(_, endpoint))
+    }
+
+  def sourceConfig(streamName: String) =
     KinesisHttpSourceConfig(
       kinesis = KinesisSourceConfig(
         appName = UUID.randomUUID().toString,
@@ -78,9 +84,6 @@ object utils extends CatsEffect {
         workerIdentifier = "test-worker",
         initialPosition = KinesisSourceConfig.InitialPosition.TrimHorizon,
         retrievalMode = KinesisSourceConfig.Retrieval.Polling(500, 200.millis),
-        customEndpoint = Some(URI.create(s"http://$localstackHost:$localstackPort")),
-        dynamodbCustomEndpoint = Some(URI.create(s"http://$localstackHost:$localstackPort")),
-        cloudwatchCustomEndpoint = Some(URI.create(s"http://$localstackHost:$localstackPort")),
         leaseDuration = 5.seconds,
         maxLeasesToStealAtOneTimeFactor = BigDecimal(2),
         checkpointThrottledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
@@ -91,17 +94,12 @@ object utils extends CatsEffect {
       http = None
     )
 
-  def sinkConfig(
-    localstackHost: String,
-    localstackPort: Int,
-    streamName: String
-  ): KinesisSinkConfig =
+  def sinkConfig(streamName: String): KinesisSinkConfig =
     KinesisSinkConfigM[Id](
       streamName = streamName,
       throttledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
       recordLimit = 500,
       byteLimit = 1024 * 1024 * 1024,
-      customEndpoint = Some(URI.create(s"http://$localstackHost:$localstackPort")),
       maxRetries = 10
     )
 

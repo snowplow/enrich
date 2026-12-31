@@ -118,7 +118,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -172,7 +172,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -229,7 +229,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -287,7 +287,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -349,7 +349,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -412,7 +412,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -477,7 +477,7 @@ class CloudfrontAccessLogAdapterSpec extends Specification with DataTables with 
         _ must beValid(
           Some(
             Validated.Valid(
-              NonEmptyList.one(
+              List(
                 RawEvent(
                   Shared.api,
                   Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,

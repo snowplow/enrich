@@ -204,7 +204,7 @@ class AdapterSpec extends Specification with DataTables with ValidatedMatchers {
     )
     val validatedRawEventsList =
       List(Validated.Valid(rawEvent), Validated.Valid(rawEvent), Validated.Valid(rawEvent))
-    val expected = NonEmptyList.of(
+    val expected = List(
       RawEvent(
         Shared.api,
         Map("tv" -> "com.adapter-v1", "e" -> "ue", "p" -> "srv").toOpt,

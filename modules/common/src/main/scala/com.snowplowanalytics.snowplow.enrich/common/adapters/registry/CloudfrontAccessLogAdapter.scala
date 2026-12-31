@@ -130,7 +130,7 @@ case class CloudfrontAccessLogAdapter(schemas: CloudfrontAccessLogSchemas) exten
     schemaKey: SchemaKey,
     fields: List[String],
     payload: CollectorPayload
-  ): Either[NonEmptyList[FailureDetails.AdapterFailure], NonEmptyList[RawEvent]] = {
+  ): Either[NonEmptyList[FailureDetails.AdapterFailure], List[RawEvent]] = {
     // Combine the first two fields into a timestamp
     val schemaCompatibleFields =
       "%sT%sZ".format(fields(0), fields(1)) :: fields.tail.tail
@@ -165,7 +165,7 @@ case class CloudfrontAccessLogAdapter(schemas: CloudfrontAccessLogSchemas) exten
         ueJson,
         "srv"
       )
-      NonEmptyList.one(
+      List(
         RawEvent(
           api = payload.api,
           parameters = parameters,

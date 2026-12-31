@@ -11,7 +11,6 @@
 package com.snowplowanalytics.snowplow.enrich.common.adapters.registry.snowplow
 
 import cats.Monad
-import cats.data.NonEmptyList
 
 import cats.effect.Clock
 import cats.syntax.validated._
@@ -50,17 +49,15 @@ object Tp1Adapter extends Adapter {
       Monad[F].pure(failure.invalidNel)
     } else
       Monad[F].pure(
-        NonEmptyList
-          .one(
-            RawEvent(
-              api = payload.api,
-              parameters = params,
-              contentType = payload.contentType,
-              source = payload.source,
-              context = payload.context
-            )
+        List(
+          RawEvent(
+            api = payload.api,
+            parameters = params,
+            contentType = payload.contentType,
+            source = payload.source,
+            context = payload.context
           )
-          .valid
+        ).valid
       )
   }
 }

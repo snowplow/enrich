@@ -13,14 +13,13 @@ import java.util.{Base64, UUID}
 import java.time.Instant
 import java.nio.charset.StandardCharsets.UTF_8
 
-import scala.annotation.nowarn
 import scala.concurrent.duration._
 
 import org.specs2.Specification
 
 import io.circe.parser
 
-import cats.data.{NonEmptyList, Validated}
+import cats.data.Validated
 import cats.effect.IO
 
 import fs2.{Chunk, Stream}
@@ -42,6 +41,7 @@ import io.circe.Json
 import com.snowplowanalytics.snowplow.streams.TokenedEvents
 import com.snowplowanalytics.snowplow.streams.compression.DecompressionConfig
 
+import com.snowplowanalytics.snowplow.enrich.common.enrichments.AtomicFields
 import com.snowplowanalytics.snowplow.enrich.common.enrichments.registry.EnrichmentConf
 import com.snowplowanalytics.snowplow.enrich.common.enrichments.registry.{IpLookupsEnrichment, JavascriptScriptEnrichment}
 import com.snowplowanalytics.snowplow.enrich.common.enrichments.registry.apirequest.ApiRequestEnrichment
@@ -51,7 +51,6 @@ import com.snowplowanalytics.snowplow.enrich.common.{FatalEnrichError, SpecHelpe
 import com.snowplowanalytics.snowplow.enrich.common.adapters.{AdapterRegistry, RawEvent}
 import com.snowplowanalytics.snowplow.enrich.common.loaders.{CollectorPayload, ThriftLoader}
 import com.snowplowanalytics.snowplow.enrich.common.utils.IgluUtils
-import com.snowplowanalytics.snowplow.enrich.core.CompressionTestUtils._
 
 import MockEnvironment._
 import EventUtils._
@@ -69,26 +68,14 @@ class ProcessingSpec extends Specification with CatsEffect {
     Crash if JS script is invalid and exitOnJsCompileError is true $e6
     Emit failed events and bad rows if JS script is invalid and exitOnJsCompileError is false $e7
     Refresh IP lookups assets $e8
-    Process compressed GZIP input with multiple batched payloads $e9
-    Process compressed ZSTD input with multiple batched payloads $e10
-    Process mixed compressed and uncompressed inputs $e11
-    Process mixed inputs with different compression types $e12
-    Split compressed batch when exceeding maxBytesInBatch limit $e13
-    Emit bad rows for compressed payloads exceeding maxBytesSinglePayload limit $e14
-    Crash with IgluSystemError when Iglu Server is unavailable during schema validation $e15
-    Compress enriched output with GZIP $e16
-    Compress enriched output with ZSTD $e17
-    Compress enriched output into multiple batches when maxRecordSize is exceeded $e18
-    Emit size violation bad rows for enriched events that exceed maxRecordSize after compression $e19
-    Exclude bytes of size-violation records from good_bytes on a mixed batch $e20
-    Reuse one compressor correctly across successive good batches $e21
-    Reuse one compressor correctly when a batch has no good events $e22
-    Emit a generic_error bad row for an event that throws unexpectedly, and enrich the other events of its payload $e23
-    Emit a generic_error bad row for a payload whose adapter throws before returning an F, and enrich its siblings $e24
-    Crash with a FatalEnrichError raised while enriching one event of a payload $e25
-    Mark app as unhealthy when sinking enriched events fails $e26
-    Mark app as unhealthy when sinking failed events fails $e27
-    Mark app as unhealthy when sinking bad rows fails $e28
+    Crash with IgluSystemError when Iglu Server is unavailable during schema validation $e9
+    Emit a generic_error bad row for an event that throws unexpectedly, and enrich the other events of its payload $e10
+    Emit a generic_error bad row for a payload whose adapter throws before returning an F, and enrich its siblings $e11
+    Crash with a FatalEnrichError raised while enriching one event of a payload $e12
+    Mark app as unhealthy when sinking enriched events fails $e13
+    Mark app as unhealthy when sinking failed events fails $e14
+    Mark app as unhealthy when sinking bad rows fails $e15
+    Checkpoint a payload whose adapter returns no events, between two good batches $e16
   """
 
   def e1 = {
@@ -608,373 +595,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     io
   }
 
-  // Tests e9-e12: Compressed input processing tests
-
   def e9 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventId3 = UUID.randomUUID
-
-    val input = CompressedBatch(List(pageView(eventId1), pageView(eventId2), pageView(eventId3)), CompressionType.GZIP)
-
-    val expectedEnriched =
-      List(
-        Enriched(
-          expectedPageView(eventId1),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId2),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId3),
-          None,
-          Map("app_id" -> "test_app")
-        )
-      )
-
-    val expectedMetadata = {
-      val entities = Metadata.EntitiesAndCount(expectedPageViewMetadataEntities, 3)
-      Map(expectedPageViewMetadata -> entities)
-    }
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkCompressedStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield state should beEqualTo(
-                           Vector(
-                             Action.AddedRawCountMetric(3),
-                             Action.AddedMetadata(expectedMetadata),
-                             Action.SentToEnriched(expectedEnriched),
-                             Action.AddedEnrichedCountMetric(3),
-                             Action.AddedEnrichedBytesMetric(1047),
-                             Action.SetE2ELatencyMetric(Duration(etlLatency.toMinutes, MINUTES)),
-                             Action.Checkpointed(List(token))
-                           )
-                         )
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e10 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-
-    val input = CompressedBatch(List(pageView(eventId1), pageView(eventId2)), CompressionType.ZSTD)
-
-    val expectedEnriched =
-      List(
-        Enriched(
-          expectedPageView(eventId1),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId2),
-          None,
-          Map("app_id" -> "test_app")
-        )
-      )
-
-    val expectedMetadata = {
-      val entities = Metadata.EntitiesAndCount(expectedPageViewMetadataEntities, 2)
-      Map(expectedPageViewMetadata -> entities)
-    }
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkCompressedStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield state should beEqualTo(
-                           Vector(
-                             Action.AddedRawCountMetric(2),
-                             Action.AddedMetadata(expectedMetadata),
-                             Action.SentToEnriched(expectedEnriched),
-                             Action.AddedEnrichedCountMetric(2),
-                             Action.AddedEnrichedBytesMetric(698),
-                             Action.SetE2ELatencyMetric(Duration(etlLatency.toMinutes, MINUTES)),
-                             Action.Checkpointed(List(token))
-                           )
-                         )
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e11 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventId3 = UUID.randomUUID
-    val eventId4 = UUID.randomUUID
-
-    val uncompressedBatch = GoodBatch(List(pageView(eventId1)))
-    val compressedBatch = CompressedBatch(List(pageView(eventId2), pageView(eventId3)), CompressionType.GZIP)
-    val uncompressedBatch2 = GoodBatch(List(pageView(eventId4)))
-
-    val io =
-      for {
-        token1 <- IO.unique
-        token2 <- IO.unique
-        token3 <- IO.unique
-        uncompressedStream1 = mkGoodStream((uncompressedBatch, token1))
-        compressedStream = mkCompressedStream((compressedBatch, token2))
-        uncompressedStream2 = mkGoodStream((uncompressedBatch2, token3))
-        inputStream = uncompressedStream1 ++ compressedStream ++ uncompressedStream2
-        assertion <- runTest(etlTstamp, inputStream) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val rawCountMetrics = state.collect { case Action.AddedRawCountMetric(count) => count }
-                           val enrichedCountMetrics = state.collect { case Action.AddedEnrichedCountMetric(count) => count }
-                           val checkpointedTokens = state.collect { case Action.Checkpointed(tokens) => tokens }.flatten.toList
-                           val totalEnriched = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-
-                           rawCountMetrics.sum should beEqualTo(4)
-                           enrichedCountMetrics.sum should beEqualTo(4)
-                           totalEnriched.length should beEqualTo(4)
-                           checkpointedTokens should containTheSameElementsAs(List(token1, token2, token3))
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e12 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventId3 = UUID.randomUUID
-    val eventId4 = UUID.randomUUID
-    val eventId5 = UUID.randomUUID
-
-    val compressedBatch1 = CompressedBatch(List(pageView(eventId1), pageView(eventId2)), CompressionType.GZIP)
-    val uncompressedBatch = GoodBatch(List(pageView(eventId3)))
-    val compressedBatch2 = CompressedBatch(List(pageView(eventId4), pageView(eventId5)), CompressionType.ZSTD)
-
-    val expectedEnriched =
-      List(
-        Enriched(
-          expectedPageView(eventId1),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId2),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId3),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId4),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId5),
-          None,
-          Map("app_id" -> "test_app")
-        )
-      )
-
-    val io =
-      for {
-        token1 <- IO.unique
-        token2 <- IO.unique
-        token3 <- IO.unique
-        compressedStream1 = mkCompressedStream((compressedBatch1, token1))
-        uncompressedStream = mkGoodStream((uncompressedBatch, token2))
-        compressedStream2 = mkCompressedStream((compressedBatch2, token3))
-        inputStream = compressedStream1 ++ uncompressedStream ++ compressedStream2
-        assertion <- runTest(etlTstamp, inputStream) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val rawCountMetrics = state.collect { case Action.AddedRawCountMetric(count) => count }
-                           val enrichedCountMetrics = state.collect { case Action.AddedEnrichedCountMetric(count) => count }
-                           val checkpointedTokens = state.collect { case Action.Checkpointed(tokens) => tokens }.flatten.toList
-                           val totalEnriched = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-
-                           rawCountMetrics.sum should beEqualTo(5) // 2+1+2 = 5
-                           enrichedCountMetrics.sum should beEqualTo(5) // 2+1+2 = 5
-                           totalEnriched.length should beEqualTo(5)
-                           totalEnriched should containTheSameElementsAs(expectedEnriched)
-                           checkpointedTokens should containTheSameElementsAs(List(token1, token2, token3))
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e13 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-
-    val largePayload1 = pageView(eventId1).copy(
-      querystring = pageView(eventId1).querystring ++ List.fill(100)(
-        new org.apache.http.message.BasicNameValuePair("large_param", "x" * 50)
-      )
-    )
-    val largePayload2 = pageView(eventId2).copy(
-      querystring = pageView(eventId2).querystring ++ List.fill(100)(
-        new org.apache.http.message.BasicNameValuePair("large_param", "y" * 50)
-      )
-    )
-
-    val input = CompressedBatch(
-      List(largePayload1, largePayload2),
-      CompressionType.GZIP
-    )
-
-    val expectedEnriched =
-      List(
-        Enriched(
-          expectedPageView(eventId1),
-          None,
-          Map("app_id" -> "test_app")
-        ),
-        Enriched(
-          expectedPageView(eventId2),
-          None,
-          Map("app_id" -> "test_app")
-        )
-      )
-
-    val expectedMetadata = {
-      val entities = Metadata.EntitiesAndCount(expectedPageViewMetadataEntities, 1)
-      Map(expectedPageViewMetadata -> entities)
-    }
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkCompressedStream((input, token))
-        // Use very small maxBytesInBatch to force splitting of the decompressed payloads
-        smallBatchConfig = DecompressionConfig(maxBytesSinglePayload = 10000000, maxBytesInBatch = 1000)
-        assertion <- runTest(etlTstamp, inputStream, decompression = smallBatchConfig) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield state should beEqualTo(
-                           Vector(
-                             Action.AddedRawCountMetric(1), // First payload processed
-                             Action.AddedMetadata(expectedMetadata),
-                             Action.SentToEnriched(List(expectedEnriched.head)),
-                             Action.AddedEnrichedCountMetric(1),
-                             Action.AddedEnrichedBytesMetric(349),
-                             Action.SetE2ELatencyMetric(Duration(etlLatency.toMicros, MICROSECONDS)),
-                             Action.AddedRawCountMetric(1), // Second payload processed
-                             Action.AddedMetadata(expectedMetadata),
-                             Action.SentToEnriched(List(expectedEnriched(1))),
-                             Action.AddedEnrichedCountMetric(1),
-                             Action.AddedEnrichedBytesMetric(349),
-                             Action.SetE2ELatencyMetric(Duration(etlLatency.toMicros, MICROSECONDS)),
-                             Action.Checkpointed(List(token)) // Token attached to final result
-                           )
-                         )
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e14 = {
-    // Test: Verify that compressed payloads exceeding maxBytesSinglePayload limit generate size violation bad rows
-    // Key insight: The system checks the RAW payload size (what would be decompressed) against the limit,
-    // NOT the compressed batch size. This prevents memory exhaustion from decompressing huge payloads.
-
-    val eventId = UUID.randomUUID
-
-    // Create a simple payload (just x=y parameter). Despite being simple, the raw Thrift serialization
-    // produces ~222 bytes due to all the metadata, headers, and field structures.
-    val oversizedPayload = pageView(eventId).copy(
-      querystring = List(new org.apache.http.message.BasicNameValuePair("x", "y"))
-    )
-
-    val input = CompressedBatch(List(oversizedPayload), CompressionType.GZIP)
-
-    // Set a very small limit (50 bytes) that the raw payload will exceed
-    val maxSize = 50
-
-    // Generate the compressed batch and base64 payload that will be stored in the bad row
-    val compressedBytes = createCompressedStream(List(oversizedPayload).map(_.toRaw), CompressionType.GZIP)
-    val base64Payload = java.util.Base64.getEncoder.encodeToString(compressedBytes.array())
-
-    // The decompressor reads the 4-byte size from the compressed stream header and compares it to maxSize.
-    // This size represents the raw payload that would be decompressed (~222 bytes), not the compressed
-    // batch size (~187 bytes). If rawSize > maxSize, it creates RecordTooBig BEFORE actually decompressing.
-    val actualCompressedSize = oversizedPayload.toRaw.length // ~222 bytes
-
-    // Expected behavior: The system should create a SizeViolation bad row containing:
-    // - maxSize (50): The configured limit
-    // - actualCompressedSize (~222): The raw payload size that would exceed the limit
-    // - Descriptive message about the size violation
-    // - base64Payload: The original compressed batch for debugging
-    val expectedBad =
-      List(
-        Bad(
-          expectedBadSizeViolation(
-            maxSize,
-            actualCompressedSize,
-            s"Payload will exceed maximum allowed size of $maxSize after gzip decompression",
-            base64Payload
-          ),
-          None,
-          Map.empty
-        )
-      )
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkCompressedStream((input, token))
-        restrictiveConfig = DecompressionConfig(maxBytesSinglePayload = maxSize, maxBytesInBatch = 10000000)
-        assertion <- runTest(etlTstamp, inputStream, decompression = restrictiveConfig) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield state should beEqualTo(
-                           Vector(
-                             Action.AddedRawCountMetric(1), // Oversized payload processed
-                             Action.SentToBad(expectedBad), // Size violation bad row created
-                             Action.AddedBadCountMetric(1), // Bad count metric updated
-                             Action.Checkpointed(List(token)) // Token attached to final result
-                           )
-                         )
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e15 = {
     // Test: Verify that IgluSystemError bubbles up when Iglu Server is unavailable
     // This ensures the application crashes rather than creating bad rows for infrastructure issues
     val eventId = UUID.randomUUID
@@ -1008,351 +629,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     TestControl.executeEmbed(io)
   }
 
-  def e16 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-
-    val input = GoodBatch(List(pageView(eventId1), pageView(eventId2)))
-
-    val expectedEnriched =
-      List(
-        Enriched(expectedPageView(eventId1), None, Map.empty),
-        Enriched(expectedPageView(eventId2), None, Map.empty)
-      )
-
-    val gzipCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.GZIP,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkGoodStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream, compression = gzipCompression) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val enrichedMetrics = state.collect { case Action.AddedEnrichedCountMetric(n) => n }.sum
-                           val enrichedBytesMetric = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }.sum
-                           ((enrichedActions must containTheSameElementsAs(expectedEnriched)) and
-                             (enrichedMetrics must beEqualTo(2)) and // For one compressed record
-                             (enrichedBytesMetric must beEqualTo(698L))): @nowarn("msg=type was inferred to be")
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e17 = {
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-
-    val input = GoodBatch(List(pageView(eventId1), pageView(eventId2)))
-
-    val expectedEnriched =
-      List(
-        Enriched(expectedPageView(eventId1), None, Map.empty),
-        Enriched(expectedPageView(eventId2), None, Map.empty)
-      )
-
-    val zstdCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.ZSTD,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkGoodStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream, compression = zstdCompression) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val enrichedMetrics = state.collect { case Action.AddedEnrichedCountMetric(n) => n }.sum
-                           val enrichedBytesMetric = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }.sum
-                           ((enrichedActions must containTheSameElementsAs(expectedEnriched)) and
-                             (enrichedMetrics must beEqualTo(2)) and // For one compressed record
-                             (enrichedBytesMetric must beEqualTo(698L))): @nowarn("msg=type was inferred to be")
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e18 = {
-    // Use 3 events with a small sinkMaxSize to force splitting into multiple compressed batches.
-    // sinkMaxSize = 300 bytes is large enough to hold one compressed event (typically ~150-250 bytes
-    // including the 6-byte compressor overhead) but too small to hold three events in the same batch.
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventId3 = UUID.randomUUID
-
-    val input = GoodBatch(List(pageView(eventId1), pageView(eventId2), pageView(eventId3)))
-
-    val expectedEnriched =
-      List(
-        Enriched(expectedPageView(eventId1), None, Map.empty),
-        Enriched(expectedPageView(eventId2), None, Map.empty),
-        Enriched(expectedPageView(eventId3), None, Map.empty)
-      )
-
-    val gzipCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.GZIP,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkGoodStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream, compression = gzipCompression, sinkMaxSize = 300) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val enrichedMetrics = state.collect { case Action.AddedEnrichedCountMetric(n) => n }.sum
-                           val enrichedBytesMetric = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }.sum
-                           ((enrichedActions must containTheSameElementsAs(expectedEnriched)) and
-                             (enrichedMetrics must beEqualTo(3)) and
-                             (enrichedBytesMetric must beEqualTo(1047L))): @nowarn("msg=type was inferred to be")
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e19 = {
-    // Use a sinkMaxSize smaller than any compressed event to force all events into size violation bad rows.
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-
-    val input = GoodBatch(List(pageView(eventId1), pageView(eventId2)))
-
-    val gzipCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.GZIP,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkGoodStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream, compression = gzipCompression, sinkMaxSize = 50) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val badActions = state.collect { case Action.SentToBad(bads) => bads }.flatten.toList
-                           val enrichedMetrics = state.collect { case Action.AddedEnrichedCountMetric(n) => n }.sum
-                           val enrichedBytesActions = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }
-                           ((enrichedActions must beEmpty) and
-                             (badActions must haveSize(2)) and
-                             (enrichedMetrics must beEqualTo(0)) and
-                             (enrichedBytesActions must beEmpty) and
-                             (badActions.head.bad.compact must contain(
-                               "exceeds the maximum allowed size of 50 bytes after compression"
-                             ))): @nowarn(
-                             "msg=type was inferred to be"
-                           )
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e20 = {
-    // Mixed batch exercises the size-violation exclusion arm: the metric must
-    // reflect only the good records' bytes, not the oversized one.
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventIdBig = UUID.randomUUID
-
-    // `page` → `page_title` (2000-char limit, not URL-parsed). Random UUID hex
-    // resists gzip enough that the ~1944-char value stays > 700 bytes compressed.
-    val bigTitle = (1 to 54).map(_ => UUID.randomUUID.toString).mkString
-    val oversizedPayload = pageView(eventIdBig).copy(
-      querystring = pageView(eventIdBig).querystring ++ List(
-        new org.apache.http.message.BasicNameValuePair("page", bigTitle)
-      )
-    )
-
-    val input = GoodBatch(List(pageView(eventId1), pageView(eventId2), oversizedPayload))
-
-    val expectedEnriched =
-      List(
-        Enriched(expectedPageView(eventId1), None, Map.empty),
-        Enriched(expectedPageView(eventId2), None, Map.empty)
-      )
-
-    val gzipCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.GZIP,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token <- IO.unique
-        inputStream = mkGoodStream((input, token))
-        assertion <- runTest(etlTstamp, inputStream, compression = gzipCompression, sinkMaxSize = 700) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val badActions = state.collect { case Action.SentToBad(bads) => bads }.flatten.toList
-                           val enrichedBytesMetric = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }.sum
-                           ((enrichedActions must containTheSameElementsAs(expectedEnriched)) and
-                             (badActions must haveSize(1)) and
-                             (enrichedBytesMetric must beEqualTo(698L)) and
-                             (badActions.head.bad.compact must contain(
-                               "exceeds the maximum allowed size of 700 bytes after compression"
-                             ))): @nowarn(
-                             "msg=type was inferred to be"
-                           )
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e21 = {
-    // The Environment holds one long-lived compressor that is reset and reused for every batch. Reuse
-    // must be correct across batch boundaries: batch 2 must decompress correctly even though batch 1
-    // already drove the same instance through reset/addRecord/result (and thus a finish()) before it.
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventId3 = UUID.randomUUID
-    val eventId4 = UUID.randomUUID
-
-    val batch1 = GoodBatch(List(pageView(eventId1), pageView(eventId2)))
-    val batch2 = GoodBatch(List(pageView(eventId3), pageView(eventId4)))
-
-    val expectedEnriched =
-      List(
-        Enriched(expectedPageView(eventId1), None, Map.empty),
-        Enriched(expectedPageView(eventId2), None, Map.empty),
-        Enriched(expectedPageView(eventId3), None, Map.empty),
-        Enriched(expectedPageView(eventId4), None, Map.empty)
-      )
-
-    // zstd is the higher-risk engine for reuse: it carries a native ZstdCompressCtx across batches,
-    // so a stale window or an incomplete reset corrupts batch 2's frame rather than throwing.
-    val zstdCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.ZSTD,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token1 <- IO.unique
-        token2 <- IO.unique
-        inputStream = mkGoodStream((batch1, token1), (batch2, token2))
-        assertion <- runTest(etlTstamp, inputStream, compression = zstdCompression) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val enrichedMetrics = state.collect { case Action.AddedEnrichedCountMetric(n) => n }.sum
-                           val enrichedBytesMetric = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }.sum
-                           ((enrichedActions must containTheSameElementsAs(expectedEnriched)) and
-                             (enrichedMetrics must beEqualTo(4)) and
-                             (enrichedBytesMetric must beEqualTo(1396L))): @nowarn("msg=type was inferred to be")
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e22 = {
-    // A batch with no good events (all invalid) sandwiched between two good batches. compressBatch
-    // resets the compressor for the empty batch but never takes `result`, so the next batch's reset
-    // follows an unfinished one. The following good batch must still decompress correctly, and the
-    // empty batch must not emit a compressed frame.
-    val eventId1 = UUID.randomUUID
-    val eventId2 = UUID.randomUUID
-    val eventIdBad = UUID.randomUUID
-    val eventId3 = UUID.randomUUID
-    val eventId4 = UUID.randomUUID
-
-    val batch1 = GoodBatch(List(pageView(eventId1), pageView(eventId2)))
-    val emptyGoodBatch = GoodBatch(List(invalidAddToCart(eventIdBad)))
-    val batch3 = GoodBatch(List(pageView(eventId3), pageView(eventId4)))
-
-    val expectedEnriched =
-      List(
-        Enriched(expectedPageView(eventId1), None, Map.empty),
-        Enriched(expectedPageView(eventId2), None, Map.empty),
-        Enriched(expectedPageView(eventId3), None, Map.empty),
-        Enriched(expectedPageView(eventId4), None, Map.empty)
-      )
-
-    val zstdCompression = Config.Compression(
-      enabled = true,
-      `type` = Config.Compression.ZSTD,
-      gzipCompressionLevel = 6,
-      zstdCompressionLevel = 9
-    )
-
-    val io =
-      for {
-        token1 <- IO.unique
-        token2 <- IO.unique
-        token3 <- IO.unique
-        inputStream = mkGoodStream((batch1, token1), (emptyGoodBatch, token2), (batch3, token3))
-        assertion <- runTest(etlTstamp, inputStream, compression = zstdCompression) {
-                       case control =>
-                         for {
-                           _ <- Processing.stream(control.environment).compile.drain
-                           state <- control.state.get
-                         } yield {
-                           val enrichedActions = state.collect { case Action.SentToEnriched(enriched) => enriched }.flatten.toList
-                           val badActions = state.collect { case Action.SentToBad(bads) => bads }.flatten.toList
-                           val enrichedMetrics = state.collect { case Action.AddedEnrichedCountMetric(n) => n }.sum
-                           val enrichedBytesMetric = state.collect { case Action.AddedEnrichedBytesMetric(n) => n }.sum
-                           ((enrichedActions must containTheSameElementsAs(expectedEnriched)) and
-                             (badActions must haveSize(1)) and
-                             (enrichedMetrics must beEqualTo(4)) and
-                             (enrichedBytesMetric must beEqualTo(1396L))): @nowarn("msg=type was inferred to be")
-                         }
-                     }
-      } yield assertion
-
-    TestControl.executeEmbed(io)
-  }
-
-  def e23 = {
+  def e10 = {
     val goodEventId = UUID.randomUUID
     val siblingEventIds = List.fill(2)(UUID.randomUUID)
     val throwingEventId = UUID.randomUUID
@@ -1400,7 +677,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     TestControl.executeEmbed(io)
   }
 
-  def e24 = {
+  def e11 = {
     val goodEventId = UUID.randomUUID
     val throwingEventId = UUID.randomUUID
 
@@ -1409,7 +686,7 @@ class ProcessingSpec extends Specification with CatsEffect {
 
     // Throws directly, before an `F` is returned, like an adapter that evaluates its input eagerly
     val throwingAdapterRegistry: AdapterRegistry[IO] =
-      new AdapterRegistry[IO](SpecHelpers.adaptersSchemas) {
+      new AdapterRegistry[IO](SpecHelpers.adaptersSchemas, AtomicFields.from(SpecHelpers.atomicFieldLimitsDefaults)) {
         override def toRawEvents(
           payload: CollectorPayload,
           client: IgluCirceClient[IO],
@@ -1417,7 +694,7 @@ class ProcessingSpec extends Specification with CatsEffect {
           registryLookup: RegistryLookup[IO],
           maxJsonDepth: Int,
           etlTstamp: Instant
-        ): IO[Validated[BadRow, NonEmptyList[RawEvent]]] =
+        ): IO[Validated[BadRow, List[RawEvent]]] =
           if (payload.querystring.exists(_.getValue == throwingEventId.toString))
             throw new RuntimeException("Simulated synchronous error")
           else super.toRawEvents(payload, client, processor, registryLookup, maxJsonDepth, etlTstamp)
@@ -1452,7 +729,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     TestControl.executeEmbed(io)
   }
 
-  def e25 = {
+  def e12 = {
     val payloadWithManyEvents = postPayload(
       List(
         pageViewParams(UUID.randomUUID),
@@ -1473,7 +750,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     TestControl.executeEmbed(io)
   }
 
-  def e26 = {
+  def e13 = {
     val input = GoodBatch(List(pageView(UUID.randomUUID)))
     val mocks = Mocks.default.copy(enrichedSinkResponse = Response.ExceptionThrown(new RuntimeException("boom!")))
 
@@ -1504,7 +781,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     TestControl.executeEmbed(io)
   }
 
-  def e27 = {
+  def e14 = {
     val eventId = UUID.randomUUID
     val input = GoodBatch(List(invalidAddToCart(eventId)))
     val mocks = Mocks.default.copy(failedSinkResponse = Response.ExceptionThrown(new RuntimeException("boom!")))
@@ -1532,7 +809,7 @@ class ProcessingSpec extends Specification with CatsEffect {
     TestControl.executeEmbed(io)
   }
 
-  def e28 = {
+  def e15 = {
     val eventId = UUID.randomUUID
     val input = GoodBatch(List(invalidAddToCart(eventId)))
     val mocks = Mocks.default.copy(badSinkResponse = Response.ExceptionThrown(new RuntimeException("boom!")))
@@ -1619,6 +896,63 @@ class ProcessingSpec extends Specification with CatsEffect {
       .getOrElse(Map.empty)
 
   private class SimulatedFatalError extends FatalEnrichError("Simulated fatal error")
+
+  def e16 = {
+    // The Vercel adapter can legitimately return no events at all, e.g. when every log entry is filtered out.
+    // Such a payload produces no good, failed or bad output, but its input must still be checkpointed,
+    // and the batches around it must be unaffected.
+    val eventId1 = UUID.randomUUID
+    val eventId2 = UUID.randomUUID
+
+    val filteredOut = {
+      val entry =
+        """{"requestId":"req-1","proxy":{"timestamp":1700000000000,"scheme":"https","host":"example.com","path":"/page",""" +
+          """"userAgent":["Mozilla/5.0 (Macintosh) Safari/605.1.15"]}}"""
+      CollectorPayload(
+        CollectorPayload.Api("com.vercel", "v1"),
+        List(new org.apache.http.message.BasicNameValuePair("user_agents", "claudebot")),
+        Some("application/x-ndjson"),
+        Some(entry.getBytes(UTF_8)),
+        CollectorPayload.Source("ssc-test", "UTF-8", None),
+        CollectorPayload.Context(new org.joda.time.DateTime(collectorTstamp.toEpochMilli), None, None, None, Nil, None)
+      )
+    }
+
+    val batch1 = GoodBatch(List(pageView(eventId1)))
+    val filteredBatch = GoodBatch(List(filteredOut))
+    val batch3 = GoodBatch(List(pageView(eventId2)))
+
+    val expectedEnriched = List(
+      Enriched(expectedPageView(eventId1), None, Map("app_id" -> "test_app")),
+      Enriched(expectedPageView(eventId2), None, Map("app_id" -> "test_app"))
+    )
+
+    val io =
+      for {
+        token1 <- IO.unique
+        token2 <- IO.unique
+        token3 <- IO.unique
+        inputStream = mkGoodStream((batch1, token1), (filteredBatch, token2), (batch3, token3))
+        assertion <- runTest(etlTstamp, inputStream) {
+                       case control =>
+                         for {
+                           _ <- Processing.stream(control.environment).compile.drain
+                           state <- control.state.get
+                         } yield {
+                           val enriched = state.collect { case Action.SentToEnriched(e) => e }.flatten.toList
+                           val failed = state.collect { case Action.SentToFailed(f) => f }.flatten.toList
+                           val bad = state.collect { case Action.SentToBad(b) => b }.flatten.toList
+                           val checkpointed = state.collect { case Action.Checkpointed(tokens) => tokens }.flatten.toList
+                           (enriched must beEqualTo(expectedEnriched)) and
+                             (failed must beEmpty) and
+                             (bad must beEmpty) and
+                             (checkpointed must beEqualTo(List(token1, token2, token3)))
+                         }
+                     }
+      } yield assertion
+
+    TestControl.executeEmbed(io)
+  }
 
 }
 

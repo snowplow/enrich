@@ -47,6 +47,9 @@ import com.snowplowanalytics.snowplow.enrich.common.enrichments.registry.pii.{
 import com.snowplowanalytics.snowplow.enrich.common.outputs.EnrichedEvent
 import com.snowplowanalytics.snowplow.enrich.common.utils.{AtomicError, OptionIor}
 import com.snowplowanalytics.snowplow.enrich.common.enrichments.registry.{
+  AnonIPv4Octets,
+  AnonIPv6Segments,
+  AnonIpEnrichment,
   AsnLookupsEnrichment,
   BotDetectionEnrichment,
   CrossNavigationEnrichment,
@@ -1357,6 +1360,71 @@ class EnrichmentManagerSpec extends Specification with EitherMatchers with CatsE
       enriched.map {
         case OptionIor.Right(enriched) => enriched.app_id must_== "moo"
         case other => ko(s"[$other] is not an enriched event")
+      }
+    }
+
+    "allow JS enrichment to read geo_city set by IP lookups (proving JS runs after IP lookups)" >> {
+      val script =
+        """
+        function process(event) {
+          event.setApp_id(event.getGeo_city() || "EMPTY")
+          return []
+        }"""
+      val jsEnrich = createJsEnrichment(script)
+      val ipLookupsConf = IpLookupsEnrichment
+        .parse(
+          json"""{
+            "name": "ip_lookups",
+            "vendor": "com.snowplowanalytics.snowplow",
+            "enabled": true,
+            "parameters": {
+              "geo": {
+                "database": "GeoIP2-City-Test.mmdb",
+                "uri": "http://snowplow-hosted-assets.s3.amazonaws.com/third-party/maxmind"
+              }
+            }
+          }""",
+          SchemaKey(
+            "com.snowplowanalytics.snowplow",
+            "ip_lookups",
+            "jsonschema",
+            SchemaVer.Full(2, 0, 0)
+          ),
+          localMode = true
+        )
+        .toOption
+        .get
+
+      val parameters = Map(
+        "e" -> "pp",
+        "tv" -> "js-0.13.1",
+        "p" -> "web"
+      ).toOpt
+      // 175.16.199.0 resolves to city "Changchun" in GeoIP2-City-Test.mmdb
+      val contextWithKnownIp = context.copy(ipAddress = "175.16.199.0".some)
+      val rawEvent = RawEvent(api, parameters, None, source, contextWithKnownIp)
+      for {
+        ipLookup <- ipLookupsConf.enrichment[IO]
+        regWithIpAndJs = EnrichmentRegistry[IO](
+                           ipLookups = Some(ipLookup),
+                           javascriptScript = List(jsEnrich)
+                         )
+        result <- EnrichmentManager.enrichEvent[IO](
+                    regWithIpAndJs,
+                    client,
+                    processor,
+                    timestamp,
+                    rawEvent,
+                    AcceptInvalid.featureFlags,
+                    IO.unit,
+                    SpecHelpers.registryLookup,
+                    atomicFieldLimits,
+                    emitFailed,
+                    SpecHelpers.DefaultMaxJsonDepth
+                  )
+      } yield result must beLike {
+        case OptionIor.Right(e) =>
+          e.app_id must beEqualTo("Changchun")
       }
     }
 
@@ -2857,6 +2925,22 @@ class EnrichmentManagerSpec extends Specification with EitherMatchers with CatsE
           (acc.errors must beEmpty) and (acc.contexts must beEmpty)
       }
     }
+
+    "return no context if user_ipaddress is unparseable and useragent is null" >> {
+      val input = new EnrichedEvent()
+      input.setUser_ipaddress("not_an_ip")
+      input.setDerived_tstamp("2010-06-30 01:20:01.000")
+      val inputState = EnrichmentManager.Accumulation.Enriched(input, Nil, Nil)
+      for {
+        iab <- iabEnrichment
+        result <- EnrichmentManager
+                    .getIabContext[IO](Some(iab))
+                    .runS(inputState)
+      } yield result must beLike {
+        case acc: EnrichmentManager.Accumulation.Enriched =>
+          (acc.errors must beEmpty) and (acc.contexts must beEmpty)
+      }
+    }
   }
 
   "getCollectorVersionSet" should {
@@ -3623,6 +3707,65 @@ class EnrichmentManagerSpec extends Specification with EitherMatchers with CatsE
         }
       )
       ipLookupCommonTest(ipLookupsConf, expectedOutput)
+    }
+
+    "run IP lookups before anon_ip so geo_country reflects original IP" >> {
+      val ipLookupsConf = IpLookupsEnrichment
+        .parse(
+          json"""{
+            "name": "ip_lookups",
+            "vendor": "com.snowplowanalytics.snowplow",
+            "enabled": true,
+            "parameters": {
+              "geo": {
+                "database": "GeoIP2-City-Test.mmdb",
+                "uri": "http://snowplow-hosted-assets.s3.amazonaws.com/third-party/maxmind"
+              }
+            }
+          }""",
+          SchemaKey(
+            "com.snowplowanalytics.snowplow",
+            "ip_lookups",
+            "jsonschema",
+            SchemaVer.Full(2, 0, 0)
+          ),
+          localMode = true
+        )
+        .toOption
+        .get
+
+      val parameters = Map(
+        "e" -> "pp",
+        "tv" -> "js-0.13.1",
+        "p" -> "web"
+      ).toOpt
+      // 175.16.199.0 resolves to CN (China) in GeoIP2-City-Test.mmdb
+      val contextWithKnownIp = context.copy(ipAddress = "175.16.199.0".some)
+      val rawEvent = RawEvent(api, parameters, None, source, contextWithKnownIp)
+      for {
+        ipLookup <- ipLookupsConf.enrichment[IO]
+        regWithIpAndAnon = EnrichmentRegistry[IO](
+                             ipLookups = Some(ipLookup),
+                             anonIp = Some(AnonIpEnrichment(AnonIPv4Octets(2), AnonIPv6Segments(2)))
+                           )
+        result <- EnrichmentManager.enrichEvent[IO](
+                    regWithIpAndAnon,
+                    client,
+                    processor,
+                    timestamp,
+                    rawEvent,
+                    AcceptInvalid.featureFlags,
+                    IO.unit,
+                    SpecHelpers.registryLookup,
+                    atomicFieldLimits,
+                    emitFailed,
+                    SpecHelpers.DefaultMaxJsonDepth
+                  )
+      } yield result must beLike {
+        case OptionIor.Right(e) =>
+          (e.geo_country must beEqualTo("CN")) and
+            (e.user_ipaddress must beEqualTo("175.16.x.x"))
+      }
     }
   }
 

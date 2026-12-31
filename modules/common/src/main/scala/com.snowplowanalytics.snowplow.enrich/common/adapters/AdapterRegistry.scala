@@ -25,14 +25,19 @@ import com.snowplowanalytics.snowplow.badrows._
 
 import com.snowplowanalytics.snowplow.enrich.common.adapters.registry._
 import com.snowplowanalytics.snowplow.enrich.common.adapters.registry.snowplow.{RedirectAdapter, Tp1Adapter, Tp2Adapter}
+import com.snowplowanalytics.snowplow.enrich.common.enrichments.AtomicFields
 import com.snowplowanalytics.snowplow.enrich.common.loaders.CollectorPayload
 
 /**
  * The AdapterRegistry lets us convert a CollectorPayload into one or more RawEvents, using a given
  * adapter.
+ *
+ * @param atomicFields the atomic field limits, so that adapters can skip work on values that would fail
+ *                     atomic field length validation anyway
  */
 class AdapterRegistry[F[_]: Clock: Monad](
-  adaptersSchemas: AdaptersSchemas
+  adaptersSchemas: AdaptersSchemas,
+  atomicFields: AtomicFields
 ) {
   val adapters: Map[(String, String), Adapter] = Map(
     (Vendor.Snowplow, "tp1") -> Tp1Adapter,
@@ -55,7 +60,8 @@ class AdapterRegistry[F[_]: Clock: Monad](
     (Vendor.UrbanAirship, "v1") -> UrbanAirshipAdapter(adaptersSchemas.urbanAirship),
     (Vendor.Marketo, "v1") -> MarketoAdapter(adaptersSchemas.marketo),
     (Vendor.Vero, "v1") -> VeroAdapter(adaptersSchemas.vero),
-    (Vendor.HubSpot, "v1") -> HubSpotAdapter(adaptersSchemas.hubspot)
+    (Vendor.HubSpot, "v1") -> HubSpotAdapter(adaptersSchemas.hubspot),
+    (Vendor.Vercel, "v1") -> VercelLogDrainAdapter(atomicFields.useragentLimit)
   )
 
   private object Vendor {
@@ -78,6 +84,7 @@ class AdapterRegistry[F[_]: Clock: Monad](
     val Marketo = "com.marketo"
     val Vero = "com.getvero"
     val HubSpot = "com.hubspot"
+    val Vercel = "com.vercel"
   }
 
   /**
@@ -95,7 +102,7 @@ class AdapterRegistry[F[_]: Clock: Monad](
     registryLookup: RegistryLookup[F],
     maxJsonDepth: Int,
     etlTstamp: Instant
-  ): F[Validated[BadRow, NonEmptyList[RawEvent]]] =
+  ): F[Validated[BadRow, List[RawEvent]]] =
     (adapters.get((payload.api.vendor, payload.api.version)) match {
       case Some(adapter) =>
         adapter.toRawEvents(payload, client, registryLookup, maxJsonDepth)
@@ -105,7 +112,7 @@ class AdapterRegistry[F[_]: Clock: Monad](
           Some(s"${payload.api.vendor}/${payload.api.version}"),
           "vendor/version combination is not supported"
         )
-        Monad[F].pure(f.invalidNel[NonEmptyList[RawEvent]])
+        Monad[F].pure(f.invalidNel[List[RawEvent]])
     }).map(_.leftMap(enrichFailure(_, payload, payload.api.vendor, payload.api.version, processor, etlTstamp)))
 
   private def enrichFailure(

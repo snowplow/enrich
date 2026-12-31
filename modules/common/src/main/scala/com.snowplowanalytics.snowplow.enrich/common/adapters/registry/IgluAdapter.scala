@@ -106,7 +106,7 @@ object IgluAdapter extends Adapter {
     contentType: String,
     params: Map[String, Option[String]],
     maxJsonDepth: Int
-  ): ValidatedNel[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] =
+  ): ValidatedNel[FailureDetails.AdapterFailure, List[RawEvent]] =
     contentType match {
       case contentTypes._1 => sdJsonBodyToEvent(payload, body, params, maxJsonDepth)
       case contentTypes._2 => sdJsonBodyToEvent(payload, body, params, maxJsonDepth)
@@ -128,30 +128,28 @@ object IgluAdapter extends Adapter {
     body: String,
     params: Map[String, Option[String]],
     maxJsonDepth: Int
-  ): ValidatedNel[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] =
+  ): ValidatedNel[FailureDetails.AdapterFailure, List[RawEvent]] =
     JsonUtils.extractJson(body, maxJsonDepth) match {
       case Right(parsed) =>
         SelfDescribingData.parse(parsed) match {
           case Left(parseError) =>
             FailureDetails.AdapterFailure.NotIglu(parsed, parseError).invalidNel
           case Right(sd) =>
-            NonEmptyList
-              .one(
-                RawEvent(
-                  api = payload.api,
-                  parameters = toUnstructEventParams(
-                    TrackerVersion,
-                    params,
-                    sd.schema,
-                    sd.data,
-                    "app"
-                  ),
-                  contentType = payload.contentType,
-                  source = payload.source,
-                  context = payload.context
-                )
+            List(
+              RawEvent(
+                api = payload.api,
+                parameters = toUnstructEventParams(
+                  TrackerVersion,
+                  params,
+                  sd.schema,
+                  sd.data,
+                  "app"
+                ),
+                contentType = payload.contentType,
+                source = payload.source,
+                context = payload.context
               )
-              .valid
+            ).valid
         }
       case Left(e) =>
         FailureDetails.AdapterFailure.NotJson("body", Option(body), e).invalidNel
@@ -170,7 +168,7 @@ object IgluAdapter extends Adapter {
     schemaUri: String,
     params: Map[String, Option[String]],
     maxJsonDepth: Int
-  ): ValidatedNel[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] =
+  ): ValidatedNel[FailureDetails.AdapterFailure, List[RawEvent]] =
     SchemaKey.fromUri(schemaUri) match {
       case Left(parseError) =>
         FailureDetails.AdapterFailure
@@ -179,23 +177,21 @@ object IgluAdapter extends Adapter {
       case Right(key) =>
         (payload.bodyAsString, payload.contentType) match {
           case (None, _) =>
-            NonEmptyList
-              .one(
-                RawEvent(
-                  api = payload.api,
-                  parameters = toUnstructEventParams(
-                    TrackerVersion,
-                    params - "schema",
-                    key,
-                    IgluFormatter,
-                    "app"
-                  ),
-                  contentType = payload.contentType,
-                  source = payload.source,
-                  context = payload.context
-                )
+            List(
+              RawEvent(
+                api = payload.api,
+                parameters = toUnstructEventParams(
+                  TrackerVersion,
+                  params - "schema",
+                  key,
+                  IgluFormatter,
+                  "app"
+                ),
+                contentType = payload.contentType,
+                source = payload.source,
+                context = payload.context
               )
-              .valid
+            ).valid
           case (Some(body), Some(contentType)) =>
             contentType match {
               case contentTypes._1 => jsonBodyToEvent(payload, body, key, params, maxJsonDepth)
@@ -229,7 +225,7 @@ object IgluAdapter extends Adapter {
     schemaUri: SchemaKey,
     params: Map[String, Option[String]],
     maxJsonDepth: Int
-  ): ValidatedNel[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] = {
+  ): ValidatedNel[FailureDetails.AdapterFailure, List[RawEvent]] = {
     def buildRawEvent(e: Json): RawEvent =
       RawEvent(
         api = payload.api,
@@ -244,7 +240,7 @@ object IgluAdapter extends Adapter {
         parsed.asArray match {
           case Some(array) =>
             array.toList match {
-              case h :: t => NonEmptyList.of(buildRawEvent(h), t.map(buildRawEvent): _*).valid
+              case h :: t => (h :: t).map(buildRawEvent).valid
               case _ =>
                 FailureDetails.AdapterFailure
                   .InputData("body", body.some, "empty array of events")
@@ -256,7 +252,7 @@ object IgluAdapter extends Adapter {
                 .InputData("body", body.some, "has no key-value pairs")
                 .invalidNel
             else
-              NonEmptyList.one(buildRawEvent(parsed)).valid
+              List(buildRawEvent(parsed)).valid
         }
       case Left(e) =>
         FailureDetails.AdapterFailure.NotJson("body", Option(body), e).invalidNel
@@ -276,21 +272,20 @@ object IgluAdapter extends Adapter {
     body: String,
     schemaUri: SchemaKey,
     params: Map[String, Option[String]]
-  ): ValidatedNel[FailureDetails.AdapterFailure, NonEmptyList[RawEvent]] =
+  ): ValidatedNel[FailureDetails.AdapterFailure, List[RawEvent]] =
     (for {
       bodyMap <- ConversionUtils
                    .parseUrlEncodedForm(body)
                    .leftMap(e => FailureDetails.AdapterFailure.InputData("body", body.some, e))
       event = bodyMap.asJson
-      rawEvent = NonEmptyList
-                   .one(
-                     RawEvent(
-                       api = payload.api,
-                       parameters = toUnstructEventParams(TrackerVersion, params - "schema", schemaUri, event, "srv"),
-                       contentType = payload.contentType,
-                       source = payload.source,
-                       context = payload.context
-                     )
+      rawEvent = List(
+                   RawEvent(
+                     api = payload.api,
+                     parameters = toUnstructEventParams(TrackerVersion, params - "schema", schemaUri, event, "srv"),
+                     contentType = payload.contentType,
+                     source = payload.source,
+                     context = payload.context
                    )
+                 )
     } yield rawEvent).toValidatedNel
 }

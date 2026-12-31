@@ -41,8 +41,8 @@ The Enrich code base is divided into modules:
 
 - [Common](https://github.com/snowplow/enrich/tree/master/modules/common), a library common to all the enrichers listed, which turns the raw events outputted by a collector into validated and enriched events
 - [stream](https://github.com/snowplow/enrich/tree/master/modules/stream), a skeleton application used by the streaming apps listed below.
-- [Kinesis](https://github.com/snowplow/enrich/tree/master/modules/kinesis), [kafka](https://github.com/snowplow/enrich/tree/master/modules/kafka),
-[nsq](https://github.com/snowplow/enrich/tree/master/modules) and [stdin](https://github.com/snowplow/enrich/tree/master/modules); a set of applications that stream from various sources
+- [Kinesis](https://github.com/snowplow/enrich/tree/master/modules/kinesis), [kafka](https://github.com/snowplow/enrich/tree/master/modules/kafka)
+and [stdin](https://github.com/snowplow/enrich/tree/master/modules); a set of applications that stream from various sources
 - [Beam](https://github.com/snowplow/enrich/tree/master/modules/beam), which contains code for the Google Dataflow job
 - [PubSub](https://github.com/snowplow/enrich/tree/master/modules/pubsub) an application for a GCP pipeline that does not require a distributed computing framework.
 

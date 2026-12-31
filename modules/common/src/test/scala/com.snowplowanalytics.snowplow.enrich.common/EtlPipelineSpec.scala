@@ -46,7 +46,8 @@ class EtlPipelineSpec extends Specification with ValidatedMatchers with CatsEffe
   """
 
   val adapterRegistry = new AdapterRegistry[IO](
-    adaptersSchemas = adaptersSchemas
+    adaptersSchemas = adaptersSchemas,
+    atomicFields = AtomicFields.from(SpecHelpers.atomicFieldLimitsDefaults)
   )
   val enrichmentReg = EnrichmentRegistry[IO]()
   val igluCentral = Registry.IgluCentral

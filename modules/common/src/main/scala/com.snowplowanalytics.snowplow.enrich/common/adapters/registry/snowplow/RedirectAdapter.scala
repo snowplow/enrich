@@ -117,7 +117,7 @@ object RedirectAdapter extends Adapter {
 
           Monad[F].pure((for {
             np <- newParams
-            ev = NonEmptyList.one(
+            ev = List(
                    RawEvent(
                      api = payload.api,
                      parameters = (originalParams - "u") ++ np ++ fixedParams,

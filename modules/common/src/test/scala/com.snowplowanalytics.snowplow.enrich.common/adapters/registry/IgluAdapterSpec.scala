@@ -102,7 +102,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Shared.api,
               Expected.static ++ Map("ue_pr" -> expectedJson).toOpt,
@@ -152,7 +152,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(Shared.api, Expected.static ++ expectedMap, None, Shared.cfSource, Shared.context)
           )
         )
@@ -200,7 +200,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(Shared.api, Expected.static ++ expectedMap, None, Shared.cljSource, Shared.context)
           )
         )
@@ -232,7 +232,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(
+          List(
             RawEvent(
               Shared.api,
               Expected.staticNoPlatform ++ Map("p" -> "mob", "ue_pr" -> expectedJson).toOpt,
@@ -333,7 +333,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
 
     IgluAdapter
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
-      .map(_ must beValid(NonEmptyList.one(expected)))
+      .map(_ must beValid(List(expected)))
   }
 
   def e9 = {
@@ -446,7 +446,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
 
     IgluAdapter
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
-      .map(_ must beValid(NonEmptyList.one(expected)))
+      .map(_ must beValid(List(expected)))
   }
 
   def e13 = {
@@ -534,7 +534,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
 
     IgluAdapter
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
-      .map(_ must beValid(NonEmptyList.one(expected)))
+      .map(_ must beValid(List(expected)))
   }
 
   def e16 = {
@@ -570,7 +570,7 @@ class IgluAdapterSpec extends Specification with DataTables with ValidatedMatche
 
     IgluAdapter
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
-      .map(_ must beValid(NonEmptyList.of(expected, expected)))
+      .map(_ must beValid(List(expected, expected)))
   }
 
   def e17 = {

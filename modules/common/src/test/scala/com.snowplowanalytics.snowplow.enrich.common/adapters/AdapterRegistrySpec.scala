@@ -24,6 +24,7 @@ import com.snowplowanalytics.snowplow.badrows._
 
 import com.snowplowanalytics.snowplow.enrich.common.loaders.CollectorPayload
 
+import com.snowplowanalytics.snowplow.enrich.common.enrichments.AtomicFields
 import com.snowplowanalytics.snowplow.enrich.common.SpecHelpers
 
 class AdapterRegistrySpec extends Specification with CatsEffect {
@@ -31,7 +32,7 @@ class AdapterRegistrySpec extends Specification with CatsEffect {
   toRawEvents should return an AdapterFailures bad row for an unsupported vendor/version $e1
   """
 
-  val adapterRegistry = new AdapterRegistry[IO](SpecHelpers.adaptersSchemas)
+  val adapterRegistry = new AdapterRegistry[IO](SpecHelpers.adaptersSchemas, AtomicFields.from(SpecHelpers.atomicFieldLimitsDefaults))
   val processor = Processor("sce-test-suite", "1.0.0")
 
   def e1 = {

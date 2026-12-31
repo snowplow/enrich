@@ -96,7 +96,7 @@ class PingdomAdapterSpec extends Specification with DataTables with ValidatedMat
       .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
       .map(
         _ must beValid(
-          NonEmptyList.one(expected)
+          List(expected)
         )
       )
   }

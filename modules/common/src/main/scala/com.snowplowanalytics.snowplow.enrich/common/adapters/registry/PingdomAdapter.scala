@@ -89,7 +89,7 @@ case class PingdomAdapter(schemas: PingdomSchemas) extends Adapter {
                   val _ = client
                   val formattedEvent = reformatParameters(parsedEvent)
                   val qsParams = s - "message"
-                  NonEmptyList.one(
+                  List(
                     RawEvent(
                       api = payload.api,
                       parameters = toUnstructEventParams(

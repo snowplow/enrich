@@ -108,9 +108,6 @@ object KinesisConfigSpec {
         workerIdentifier = "testWorkerId",
         initialPosition = KinesisSourceConfig.InitialPosition.Latest,
         retrievalMode = KinesisSourceConfig.Retrieval.Polling(750, 200.millis),
-        customEndpoint = None,
-        dynamodbCustomEndpoint = None,
-        cloudwatchCustomEndpoint = None,
         leaseDuration = 10.seconds,
         maxLeasesToStealAtOneTimeFactor = BigDecimal(2),
         checkpointThrottledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
@@ -127,7 +124,6 @@ object KinesisConfigSpec {
           throttledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
           recordLimit = 500,
           byteLimit = 5242880,
-          customEndpoint = None,
           maxRetries = 10
         ),
         maxRecordSize = 1000000,
@@ -141,7 +137,6 @@ object KinesisConfigSpec {
           throttledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
           recordLimit = 500,
           byteLimit = 5242880,
-          customEndpoint = None,
           maxRetries = 10
         ),
         maxRecordSize = 1000000,
@@ -193,9 +188,6 @@ object KinesisConfigSpec {
         workerIdentifier = "testWorkerId",
         initialPosition = KinesisSourceConfig.InitialPosition.TrimHorizon,
         retrievalMode = KinesisSourceConfig.Retrieval.Polling(750, 200.millis),
-        customEndpoint = None,
-        dynamodbCustomEndpoint = None,
-        cloudwatchCustomEndpoint = None,
         leaseDuration = 10.seconds,
         maxLeasesToStealAtOneTimeFactor = BigDecimal(2),
         checkpointThrottledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
@@ -212,7 +204,6 @@ object KinesisConfigSpec {
           throttledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
           recordLimit = 500,
           byteLimit = 5242880,
-          customEndpoint = None,
           maxRetries = 10
         ),
         maxRecordSize = 1000000,
@@ -226,7 +217,6 @@ object KinesisConfigSpec {
             throttledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
             recordLimit = 500,
             byteLimit = 5242880,
-            customEndpoint = None,
             maxRetries = 10
           ),
           maxRecordSize = 1000000,
@@ -240,7 +230,6 @@ object KinesisConfigSpec {
           throttledBackoffPolicy = BackoffPolicy(minBackoff = 100.millis, maxBackoff = 1.second),
           recordLimit = 500,
           byteLimit = 5242880,
-          customEndpoint = None,
           maxRetries = 10
         ),
         maxRecordSize = 1000000,

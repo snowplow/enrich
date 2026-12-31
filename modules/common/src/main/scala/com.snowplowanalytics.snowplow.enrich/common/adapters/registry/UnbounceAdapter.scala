@@ -17,7 +17,6 @@ import scala.jdk.CollectionConverters._
 import scala.util.{Try, Success => TS, Failure => TF}
 
 import cats.Monad
-import cats.data.NonEmptyList
 import cats.effect.Clock
 import cats.syntax.apply._
 import cats.syntax.either._
@@ -112,7 +111,7 @@ case class UnbounceAdapter(schemas: UnbounceSchemas) extends Adapter {
                 payloadBodyToEvent(bodyMap, maxJsonDepth).toValidatedNel,
                 lookupSchema(Some("form_post"), ContextSchema).toValidatedNel
               ).mapN { (event, schema) =>
-                NonEmptyList.one(
+                List(
                   RawEvent(
                     api = payload.api,
                     parameters = toUnstructEventParams(TrackerVersion, qsParams, schema, event, "srv"),

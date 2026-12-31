@@ -76,6 +76,13 @@ class ExtractEventTypeSpec extends Specification with DataTables {
           Some("1111111111111111")
         )
         .asLeft |
+      "Negative year" !! (("f", "-62167219200001")) ! AtomicError
+        .ParseError(
+          "Formatting as -0001-12-31 23:59:59.999 is not Redshift-compatible",
+          "f",
+          Some("-62167219200001")
+        )
+        .asLeft |
       "Valid ts" !! (("f", "1")) ! "1970-01-01 00:00:00.001".asRight |> { (_, input, expected) =>
       EventEnrichments.extractTimestamp(input._1, input._2) must_== expected
     }

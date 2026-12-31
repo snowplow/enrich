@@ -44,7 +44,8 @@ class EmbeddedSchemasSpec extends Specification with ValidatedMatchers with Cats
   """
 
   val adapterRegistry = new AdapterRegistry[IO](
-    adaptersSchemas = adaptersSchemas
+    adaptersSchemas = adaptersSchemas,
+    atomicFields = AtomicFields.from(SpecHelpers.atomicFieldLimitsDefaults)
   )
   val enrichmentReg = EnrichmentRegistry[IO]()
   val processor = Processor("sce-test-suite", "1.0.0")

@@ -109,7 +109,7 @@ class UnbounceAdapterSpec extends Specification with DataTables with ValidatedMa
           |}
         |}
       |}""".stripMargin.replaceAll("[\n\r]", "")
-    val expected = NonEmptyList.one(
+    val expected = List(
       RawEvent(
         Shared.api,
         Map("tv" -> "com.unbounce-v1", "e" -> "ue", "p" -> "srv", "ue_pr" -> expectedJson).toOpt,

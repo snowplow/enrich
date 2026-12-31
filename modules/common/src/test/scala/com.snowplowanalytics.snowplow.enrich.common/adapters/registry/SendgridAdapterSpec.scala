@@ -476,7 +476,7 @@ class SendgridAdapterSpec extends Specification with ValidatedMatchers with Cats
         .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
         .map(
           _ must beValid(
-            NonEmptyList.one(
+            List(
               RawEvent(
                 Shared.api,
                 Map(
@@ -540,8 +540,8 @@ class SendgridAdapterSpec extends Specification with ValidatedMatchers with Cats
       adapterWithDefaultSchemas
         .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
         .map(_ must beValid.like {
-          case nel: NonEmptyList[RawEvent] =>
-            nel.toList must have size 1
+          case events: List[RawEvent] =>
+            events must have size 1
         })
     }
 
@@ -605,7 +605,7 @@ class SendgridAdapterSpec extends Specification with ValidatedMatchers with Cats
         .toRawEvents(payload, SpecHelpers.client, SpecHelpers.registryLookup, SpecHelpers.DefaultMaxJsonDepth)
         .map(
           _ must beValid(
-            NonEmptyList.of(
+            List(
               RawEvent(
                 Shared.api,
                 Map(

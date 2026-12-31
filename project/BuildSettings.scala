@@ -109,15 +109,6 @@ object BuildSettings {
     buildInfoPackage := "com.snowplowanalytics.snowplow.enrich.kafka"
   )
 
-  lazy val nsqProjectSettings = projectSettings ++ Seq(
-    name := "snowplow-enrich-nsq",
-    moduleName := "snowplow-enrich-nsq",
-    description := "Enrich application for NSQ",
-    buildInfoOptions += BuildInfoOption.Traits("com.snowplowanalytics.snowplow.runtime.AppInfo"),
-    buildInfoKeys := Seq[BuildInfoKey](name, version, dockerAlias, BuildInfoKey("cloud" -> "AWS, Azure, GCP")),
-    buildInfoPackage := "com.snowplowanalytics.snowplow.enrich.nsq"
-  )
-
   /** Make package (build) metadata available within source code. */
   lazy val scalifiedSettings = Seq(
     Compile / sourceGenerators += Def.task {
@@ -292,18 +283,6 @@ object BuildSettings {
   }
 
   lazy val kafkaDistrolessBuildSettings = kafkaBuildSettings.diff(dockerSettingsFocal) ++ dockerSettingsDistroless
-
-  lazy val nsqBuildSettings = {
-    // Project
-    nsqProjectSettings ++ buildSettings ++
-      // Build and publish
-      dockerSettingsFocal ++
-      Seq(Docker / packageName := "snowplow-enrich-nsq") ++
-      // Tests
-      noParallelTestExecution ++ addExampleConfToTestCp
-  }
-
-  lazy val nsqDistrolessBuildSettings = nsqBuildSettings.diff(dockerSettingsFocal) ++ dockerSettingsDistroless
 
   lazy val itSettings = Seq(publish / skip := true)
 

@@ -17,7 +17,6 @@ import scala.jdk.CollectionConverters._
 import scala.util.{Try, Success => TS, Failure => TF}
 
 import cats.Monad
-import cats.data.NonEmptyList
 import cats.instances.either._
 import cats.syntax.either._
 import cats.syntax.option._
@@ -121,7 +120,7 @@ case class OlarkAdapter(schemas: OlarkSchemas) extends Adapter {
                 schema <- lookupSchema(eventType.some, EventSchemaMap)
                 transformedEvent <- transformTimestamps(event)
                 camelized <- camelize(transformedEvent)
-              } yield NonEmptyList.one(
+              } yield List(
                 RawEvent(
                   api = payload.api,
                   parameters = toUnstructEventParams(
